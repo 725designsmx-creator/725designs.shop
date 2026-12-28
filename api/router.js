@@ -30,24 +30,25 @@ export default async function handler(req,res){
  if(route==='account/forgot-password'&&method==='POST'){
  const x=body(req),email=clean(x.email,254).toLowerCase();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Enter a valid email address.');
- // Use the trusted Site URL configured in Supabase; never accept an arbitrary redirect from a caller.
+ // Supabase sends the recovery OTP using the configured Reset Password email template.
  const {error}=await auth.auth.resetPasswordForEmail(email);
  if(error)console.warn('Password recovery email request:',error.code||error.status||'provider_error');
  // Always return the same response, irrespective of whether the account exists.
  return res.json({ok:true});
  }
  if(route==='account/reset-password'&&method==='POST'){
- const x=body(req),password=String(x.password||''),access_token=String(x.access_token||''),refresh_token=String(x.refresh_token||'');
+ const x=body(req),email=clean(x.email,254).toLowerCase(),token=String(x.code||'').trim(),password=String(x.password||'');
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{6}$/.test(token))throw fail(400,'Enter your email and six-digit recovery code.');
  if(password.length<8||password.length>128)throw fail(400,'Choose a password of 8–128 characters.');
- if(!access_token||!refresh_token||access_token.length>8192||refresh_token.length>2048)throw fail(400,'Invalid or expired recovery link. Request a new email.');
- // Use the user's recovery session, not the privileged service client. No email or user ID is accepted to select a target.
+ // Supabase verifies the recovery code against the named address; it owns expiry and rate limiting.
+ // Use only the session returned by that verification, never the service-role client or a caller-provided user ID.
  const recover=createClient(url,publicKey,opts);
- const {data:recovery,error:sessionError}=await recover.auth.setSession({access_token,refresh_token});
- if(sessionError||!recovery?.session||!recovery.user?.email_confirmed_at)throw fail(401,'Invalid or expired recovery link. Request a new email.');
- const {data:verified,error:verifyError}=await recover.auth.getUser(recovery.session.access_token);
- if(verifyError||!verified?.user||verified.user.id!==recovery.user.id||!verified.user.email_confirmed_at)throw fail(401,'Invalid or expired recovery link. Request a new email.');
+ const {data:recovery,error:verifyError}=await recover.auth.verifyOtp({email,token,type:'recovery'});
+ if(verifyError||!recovery?.session||!recovery.user?.email_confirmed_at)throw fail(401,'That code is invalid or expired. Request a new code and try again.');
+ const {data:verified,error:sessionError}=await recover.auth.getUser(recovery.session.access_token);
+ if(sessionError||!verified?.user||verified.user.id!==recovery.user.id||verified.user.email?.toLowerCase()!==email||!verified.user.email_confirmed_at)throw fail(401,'That code is invalid or expired. Request a new code and try again.');
  const {error:updateError}=await recover.auth.updateUser({password});
- if(updateError)throw fail(400,'Could not reset the password. It may not meet the requirements, or the link may have expired.');
+ if(updateError){try{await recover.auth.signOut({scope:'local'})}catch{}throw fail(400,'Password could not be updated. Choose a different password and request a new code.');}
  try{await recover.auth.signOut({scope:'global'})}catch{}
  res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict']);
  return res.json({ok:true});
