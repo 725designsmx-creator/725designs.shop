@@ -43,6 +43,14 @@ function validateOEMAssembly(x){
 const oemSummary='id,type,year,make,model,assembly_key,title,source,updated_at';
 function publicOEMRow(r){return {id:r.id,type:r.type,year:r.year,make:r.make,model:r.model,key:r.assembly_key,title:r.title,source:r.source,source_url:r.source_url,diagram_url:r.diagram_url,parts:r.parts,updated_at:r.updated_at}}
 
+const specialOrder=p=>p.fulfillment_type==='special_order';
+const productLimit=p=>specialOrder(p)?p.order_limit:Math.min(p.stock,100);
+const publicProductFields='id,title,category,condition,fitment,description,cents,stock,status,photo,fitment_rules,created_at,fulfillment_type,order_limit,lead_time,part_number';
+const sourceFields='product_id,supplier_name,supplier_url,supplier_cost_cents,inbound_shipping_cents,sourcing_notes';
+async function fetchSources(db,ids){const result=[];for(let i=0;i<ids.length;i+=100)result.push(...checked(await db.from('product_sources').select(sourceFields).in('product_id',ids.slice(i,i+100))));return result}
+function sourceCost(v,label){if(v===null||v===undefined||v==='')return null;if(!Number.isSafeInteger(v)||v<0||v>100000000)throw fail(400,'Enter a valid '+label+'.');return v}
+function privateSource(x){let supplier_name=clean(x.supplier_name,150),supplier_url=clean(x.supplier_url,2000),sourcing_notes=clean(x.sourcing_notes,2000);if(supplier_url){try{const u=new URL(supplier_url);if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))throw Error();supplier_url=u.href}catch{throw fail(400,'Supplier link must use HTTPS.')}}if(!supplier_name&&!supplier_url)throw fail(400,'Enter the supplier name or supplier link for the special order.');return {supplier_name,supplier_url,supplier_cost_cents:sourceCost(x.supplier_cost_cents,'supplier cost'),inbound_shipping_cents:sourceCost(x.inbound_shipping_cents,'inbound shipping cost'),sourcing_notes}}
+
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  try {
@@ -111,9 +119,15 @@ export default async function handler(req,res){
  }
  if((route==='account/logout'||route==='owner/logout')&&method==='POST'){res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict']);return res.json({ok:true})}
  if(route==='products'&&method==='GET'){
- let q=db.from('products').select('*').order('created_at',{ascending:false});
- if(!(owner&&req.query.admin))q=q.eq('status','active').gt('stock',0);
- return res.json(checked(await q));
+ const admin=owner&&req.query.admin==='1';
+ let q=db.from('products').select(publicProductFields).order('created_at',{ascending:false});
+ if(!admin)q=q.eq('status','active').or('stock.gt.0,and(fulfillment_type.eq.special_order,order_limit.gt.0)');
+ const rows=checked(await q);
+ if(!admin)return res.json(rows);
+ const ids=rows.filter(specialOrder).map(p=>p.id);
+ const sources=await fetchSources(db,ids);
+ const byId=new Map(sources.map(x=>[x.product_id,x]));
+ return res.json(rows.map(p=>({...p,source:byId.get(p.id)||null})));
  }
  if(route==='admin/photo'&&method==='POST'){
  needOwner();const x=body(req);const mime=clean(x.mime),ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[mime];
@@ -126,7 +140,12 @@ export default async function handler(req,res){
  needOwner();const x=body(req),title=clean(x.title,100),category=clean(x.category),condition=clean(x.condition),fitment=clean(x.fitment,200),description=clean(x.description,3000),cents=Number(x.cents),stock=Number(x.stock),status=clean(x.status),id=clean(x.id)||randomUUID(),photo=clean(x.photo,2000);
  if(!title||!cats.includes(category)||!['New','Used'].includes(condition)||!Number.isInteger(cents)||cents<0||cents>100000000||!Number.isInteger(stock)||stock<0||stock>10000||!['active','draft','sold'].includes(status)||condition==='Used'&&stock>1)throw fail(400,'Check listing fields; used parts must be listed individually.');
  if(photo&&!photo.startsWith(url.replace(/\/$/,'')+'/storage/v1/object/public/parts/'))throw fail(400,'Invalid photo URL.');
- const payload={id,title,category,condition,fitment,description,cents,stock,status,photo:photo||null};if(Object.hasOwn(x,'fitment_rules'))payload.fitment_rules=validateFitment(x.fitment_rules);checked(await db.from('products').upsert(payload));return res.json({id});
+ const fulfillment_type=clean(x.fulfillment_type||'in_stock'),order_limit=fulfillment_type==='special_order'?Number(x.order_limit):1,lead_time=fulfillment_type==='special_order'?clean(x.lead_time,160):'',part_number=clean(x.part_number,100);
+ if(!['in_stock','special_order'].includes(fulfillment_type)||!Number.isInteger(order_limit)||order_limit<1||order_limit>100||!uuidRx.test(id)||fulfillment_type==='special_order'&&(stock!==0||!lead_time||condition==='Used'&&order_limit!==1))throw fail(400,'Check fulfillment, lead time and request limit. Special-order parts must have zero in-house stock.');
+ const source=fulfillment_type==='special_order'?privateSource(x):null;
+ const payload={id,title,category,condition,fitment,description,cents,stock,status,photo:photo||null,fulfillment_type,order_limit,lead_time,part_number};
+ if(Object.hasOwn(x,'fitment_rules'))payload.fitment_rules=validateFitment(x.fitment_rules);
+ checked(await db.rpc('save_725_product_listing',{product_data:payload,source_data:source}));return res.json({id});
  }
  if(route==='admin/products/delete'&&method==='POST'){
  needOwner();const id=clean(body(req).id,64);
@@ -150,7 +169,7 @@ export default async function handler(req,res){
  if(kind==='purchase'){
  if(!Array.isArray(x.items)||!x.items.length||x.items.length>30)throw fail(400,'Your cart is empty or too large.');
  const counts=new Map();for(const i of x.items){const key=clean(i.id),q=Number(i.quantity);if(!Number.isInteger(q)||q<1||q>100)throw fail(400,'Invalid quantity.');counts.set(key,(counts.get(key)||0)+q)}
- for(const [id,quantity] of counts){const p=checked(await db.from('products').select('*').eq('id',id).maybeSingle());if(!p||p.status!=='active'||p.stock<quantity)throw fail(409,'One or more parts are unavailable.');if(p.condition==='Used'&&!x.asIs)throw fail(400,'Please acknowledge the used-part as-is terms.');items.push({id:p.id,title:p.title,condition:p.condition,cents:p.cents,quantity});total+=p.cents*quantity;}
+ for(const [id,quantity] of counts){const p=checked(await db.from('products').select('*').eq('id',id).maybeSingle());if(!p||p.status!=='active'||!Number.isInteger(quantity)||quantity>productLimit(p))throw fail(409,'One or more parts are unavailable or exceed the request quantity limit.');if(specialOrder(p)&&x.specialOrderAcknowledged!==true)throw fail(400,'Please acknowledge the special-order availability terms.');if(p.condition==='Used'&&!x.asIs)throw fail(400,'Please acknowledge the used-part as-is terms.');items.push({id:p.id,title:p.title,condition:p.condition,cents:p.cents,quantity,fulfillment_type:p.fulfillment_type||'in_stock',lead_time:specialOrder(p)?p.lead_time:'',part_number:p.part_number||''});total+=p.cents*quantity;}
  }else if(!details)throw fail(400,'Enter your service and vehicle details.');
  const id=randomUUID();checked(await db.from('requests').insert({id,kind,name,email,phone,details,items,total}));return res.status(201).json({id});
  }
@@ -202,7 +221,7 @@ export default async function handler(req,res){
   const project=checked(result);if(!project)throw fail(404,'Project not found.');
   return res.status(id?200:201).json(project);
  }
- if(route==='admin/requests'&&method==='GET'){needOwner();const data=checked(await db.from('requests').select('*').order('created_at',{ascending:false}));return res.json(data.map(r=>({...r,items:JSON.stringify(r.items)})))}
+ if(route==='admin/requests'&&method==='GET'){needOwner();const data=checked(await db.from('requests').select('*').order('created_at',{ascending:false}));const ids=[...new Set(data.flatMap(r=>Array.isArray(r.items)?r.items.filter(i=>i.fulfillment_type==='special_order').map(i=>i.id).filter(id=>uuidRx.test(id)):[]))];const sources=await fetchSources(db,ids);const lookup=new Map(sources.map(x=>[x.product_id,x]));return res.json(data.map(r=>({...r,items:JSON.stringify(Array.isArray(r.items)?r.items.map(i=>({...i,...(i.fulfillment_type==='special_order'?{current_source:lookup.get(i.id)||null}:{})})):r.items)})))}
  if(route==='admin/requests'&&method==='POST'){needOwner();const x=body(req);if(!statuses.includes(x.status))throw fail(400,'Invalid status.');checked(await db.from('requests').update({status:x.status}).eq('id',clean(x.id)));return res.json({ok:true})}
  throw fail(404,'Not found.');
  }catch(err){console.error(err.status||500,err.message);return res.status(err.status||500).json({error:err.status?err.message:'Something went wrong. Please try again.'})}
