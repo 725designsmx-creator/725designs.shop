@@ -1,29 +1,35 @@
-# 725 Designs — pricing, shipping, backup suppliers and tax estimate
+# 725 Designs — supplier monitoring update (review-only)
 
-## Installation
-1. Open the existing Supabase project → SQL Editor, and run the entire `pricing-shipping.sql` file. This cumulative migration includes the earlier special-order schema; it is safe to run after the previous special-order SQL. It preserves existing listings and adds the new fields.
-2. Replace `public/index.html` and `api/router.js` in your existing GitHub repository. Replace `api/models.js` as well if you have not already installed the previous special-order update (the included model API is identical to that update). Commit the files together and wait for the Vercel deployment.
-3. Keep the rest of the repository, including public/models.js, the logo, vehicle data, OEM catalog and workflows.
+This adds monitoring to the existing Inventory agent. It does not automatically publish, delist, buy, adjust stock or change selling prices.
 
-## Owner product editor
-- Choose Special order privately. Customers no longer see special-order labels, a claim of in-stock inventory, supplier links, or supplier costs. Products eligible for requests display "Available to request." Shipping details and realistic lead-time estimates are displayed to shoppers.
-- Enter the primary supplier and cost, estimated inbound shipping, and optionally up to 10 matching backup supplier links. Backup links share the intended supplier cost/markup. Verify that the exact product, price, shipping and availability still match before ordering. This is manual backup sourcing, not automated supplier monitoring.
-- New sourced listings default to Auto calculate with a 20% markup on entered supplier cost plus inbound shipping. The result is rounded to the nearest whole dollar. The markup can be adjusted from 0–500%. Enter Set price manually to override the calculated selling price. Existing listings retain manual prices unless you choose automatic pricing.
-- Example: $228.77 supplier cost and no entered inbound shipping × 1.20 = $274.524, rounded to $275.00.
-- If inbound shipping is not entered, the formula assumes $0 for that input and the profit display flags that shipping was not entered. The profit estimate excludes outbound shipping, taxes, payment fees and other expenses.
-- Enter Shipping type and Estimated delivery (ETA) for either stocked or sourced products. These fields are displayed on product cards, individual pages and the cart; values are saved with new customer requests.
+## Install
+1. Confirm the previous Inventory agent update is installed and its demo works. In Supabase SQL Editor, run **inventory-monitor.sql**. This creates private monitoring tables and updates the draft-creation guard. Do not rerun the older inventory-agent.sql afterward.
+2. In your GitHub repository, replace **api/inventory-agent.js** and **lib/inventory-rules.mjs**, then add **lib/inventory-monitor.mjs** and **lib/monitor-demo.mjs**. Keep all other existing API files, package.json, assets and Vercel settings.
+3. For the frontend, choose ONE option:
+   - If your current public/index.html is unchanged from the inventory agent v1 update, you can replace it with the included public/index.html.
+   - If other updates were made to the website, do NOT replace public/index.html. Copy apply-monitor-ui.mjs and the patch folder beside your current public folder in a local copy of your repo; run `node apply-monitor-ui.mjs public/index.html`. The script only inserts monitoring UI and changes six specific anchors, refusing to write if an anchor is missing or the update is already installed. Commit the resulting public/index.html. The patch folder and script do not need to be deployed.
+4. Commit the changes; Vercel will redeploy. Open 725designs.shop → Owner dashboard → Inventory agent → Supplier monitoring.
 
-## Customer checkout and tax
-- Customer chooses their shipping state/destination. The cart shows the parts subtotal, estimated sales tax, shipping confirmation note and estimated total before shipping.
-- Massachusetts destinations (including Massachusetts pickup): a 6.25% estimate on the parts subtotal, rounded to cents. Other destinations show tax to be confirmed, not zero or tax-exempt.
-- The server calculates and stores the tax estimate independently using actual listing prices. The owner sees it separately in Requests.
-- Tax is not included in the owner's product markup/profit calculation. Customer sales tax is not retained as profit. Shipping charges and any tax on those charges are finalized at payment confirmation.
-- Source: Massachusetts Department of Revenue Sales and Use Tax guide: https://www.mass.gov/guides/sales-and-use-tax
-- This remains a purchase-request workflow. No payment or sales-tax collection/remittance happens automatically. Confirm your applicable sales-tax registrations and destination-specific rules before taking payment; a dedicated tax service is needed for reliable multi-jurisdiction automatic calculation. Any supplier sales tax charged to you is separate and not automatically excluded.
+## Verify before connecting a real feed
+Click **Test alerts**. With default selection and alert settings, five fictional listings demonstrate:
+- Vertex piston kit: stock falls from 5 to 1.
+- Honda fork pair: supplier reports sold; verification required.
+- KTM rear shock: supplier cost rises; existing manual selling price stays the same and estimated contribution falls below your minimum.
+- Yamaha crankshaft: supplier cost drops and stock increases.
+- Kawasaki fork pair: absent from a complete snapshot; verify with the supplier (not confirmed sold).
 
-## Verification
-- Test a new sourced product with cost $228.77, no inbound shipping, and 20% markup: $275 displayed.
-- Change to Set price manually and save a different amount; reopen to confirm it persists.
-- Add a backup link and ensure it is only in the owner editor and purchase request sourcing view, not public listing API or UI.
-- Set shipping method and ETA, then test customer cart with Massachusetts selected ($17.19 estimated tax on $275), and another state (tax to be confirmed).
-- Verify existing inventory, OEM catalog and model viewer.
+The demo uses no live supplier data and writes no database rows. If you changed selection settings, fewer demo rows can qualify. Click Refresh to exit the demo.
+
+## Review workflow
+- Real scans stage/refresh qualifying review candidates and keep private observations of tracked pending candidates and products created through the agent. Manually-added products are not currently tracked.
+- Scan the same source_key and stable external_id values each time. A complete snapshot can be explicitly empty; an incomplete feed must not claim complete_snapshot. Absent records are *not* proof of a sale. A record absent from a complete snapshot requires verification; in an incomplete feed, absence means it was not checked.
+- Filter unreviewed alerts, all tracked records, verification-needed records or reviewed alerts. Mark reviewed acknowledges the specific observation; a new material change reopens it. Edit product opens the existing listing editor. Changes to customer-facing price, stock and status remain manual.
+- Source changes, ambiguous duplicate IDs, missing prices and explicit unavailable listings trigger verification alerts. Pending candidates with blocking observations cannot be converted to draft. Existing products are never automatically modified.
+- Recommended prices consider the existing tier markup or saved automatic override and configured estimated profit floor. By default: $25 minimum contribution, 12% minimum margin, 2-unit low-stock threshold, $5 extra cost and 3% estimated selling fees. These are adjustable assumptions, not actual supplier/carrier fees. Unknown inbound shipping is provisional; verify before purchase. Actual tax, outbound shipping, labor and other costs are not calculated.
+- Monitoring reads the latest 500 observations across configured sources. Each scan accepts up to 100 feed rows and tracks up to 1,000 existing records for that source.
+
+## Live supplier connection
+This update does not create an eBay API integration or obtain supplier data access. The current agent accepts authorized normalized JSON data or an already-configured authorized feed. The previous server-only environment settings continue to work: INVENTORY_FEED_AUTHORIZED=true, INVENTORY_FEED_URL (HTTPS), optional INVENTORY_FEED_TOKEN. The previously configured schedule continues to scan if enabled. No automatic orders or publication.
+
+## Tests
+Run `node tests/agent-tests.mjs`, `node tests/monitor-tests.mjs`, and `node tests/api-tests.mjs`. These are deterministic unit/mock API tests, not a real Supabase integration. The supplied HTML's inline scripts passed Node syntax checking and the merge script was tested against the prior HTML plus an unrelated change. Validate the SQL and owner login/dashboard after deployment.

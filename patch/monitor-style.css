@@ -1,0 +1,19 @@
+#admin .monitor-metrics{margin:12px 0}
+#admin .monitor-settings{border-top:1px solid #e2e4e7;border-bottom:1px solid #e2e4e7;padding:12px 0;margin:12px 0}
+#admin .monitor-settings summary{cursor:pointer;font-weight:700;font-size:13px}
+#admin .monitor-settings form{margin-top:14px}
+#admin .monitor-filter{margin:16px 0 5px}
+#admin .monitor-filter select{max-width:200px;padding:9px;border:1px solid #c9cbd0;background:white}
+#admin .monitor-card{padding:15px 0;border-bottom:1px solid #e2e4e7}
+#admin .monitor-card:last-child{border-bottom:0}
+#admin .monitor-head{display:flex;gap:12px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
+#admin .monitor-title{font-size:15px;font-weight:800;overflow-wrap:anywhere}
+#admin .monitor-card p{font-size:12px;color:#65686d;margin:5px 0}
+#admin .monitor-values{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
+#admin .monitor-value{background:#f5f6f7;padding:9px}
+#admin .monitor-value span{display:block;font-size:11px;color:#65686d}
+#admin .monitor-value b{font-size:16px;overflow-wrap:anywhere}
+#admin .monitor-value.negative b,#admin .monitor-flag.critical{color:#a42520}
+#admin .monitor-flag{font-size:12px;padding:4px 0;color:#765315;overflow-wrap:anywhere}
+#admin .monitor-card .btns{flex-wrap:wrap;margin-top:10px}
+@media(max-width:580px){#admin .monitor-values{grid-template-columns:repeat(2,minmax(0,1fr))}#admin .monitor-filter{flex-wrap:wrap}}
