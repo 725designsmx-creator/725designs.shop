@@ -45,11 +45,28 @@ function publicOEMRow(r){return {id:r.id,type:r.type,year:r.year,make:r.make,mod
 
 const specialOrder=p=>p.fulfillment_type==='special_order';
 const productLimit=p=>specialOrder(p)?p.order_limit:Math.min(p.stock,100);
-const publicProductFields='id,title,category,condition,fitment,description,cents,stock,status,photo,fitment_rules,created_at,fulfillment_type,order_limit,lead_time,part_number';
-const sourceFields='product_id,supplier_name,supplier_url,supplier_cost_cents,inbound_shipping_cents,sourcing_notes';
+const publicProductFields='id,title,category,condition,fitment,description,cents,stock,status,photo,fitment_rules,created_at,fulfillment_type,order_limit,lead_time,part_number,shipping_type,shipping_eta';
+const sourceFields='product_id,supplier_name,supplier_url,supplier_cost_cents,inbound_shipping_cents,sourcing_notes,pricing_mode,markup_percent,backup_suppliers';
 async function fetchSources(db,ids){const result=[];for(let i=0;i<ids.length;i+=100)result.push(...checked(await db.from('product_sources').select(sourceFields).in('product_id',ids.slice(i,i+100))));return result}
 function sourceCost(v,label){if(v===null||v===undefined||v==='')return null;if(!Number.isSafeInteger(v)||v<0||v>100000000)throw fail(400,'Enter a valid '+label+'.');return v}
-function privateSource(x){let supplier_name=clean(x.supplier_name,150),supplier_url=clean(x.supplier_url,2000),sourcing_notes=clean(x.sourcing_notes,2000);if(supplier_url){try{const u=new URL(supplier_url);if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))throw Error();supplier_url=u.href}catch{throw fail(400,'Supplier link must use HTTPS.')}}if(!supplier_name&&!supplier_url)throw fail(400,'Enter the supplier name or supplier link for the special order.');return {supplier_name,supplier_url,supplier_cost_cents:sourceCost(x.supplier_cost_cents,'supplier cost'),inbound_shipping_cents:sourceCost(x.inbound_shipping_cents,'inbound shipping cost'),sourcing_notes}}
+function supplierURL(value){const str=clean(value,2000);if(!str)return '';try{const u=new URL(str);if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))throw Error();return u.href}catch{throw fail(400,'Supplier links must use HTTPS.')}}
+function privateSource(x){
+ const supplier_name=clean(x.supplier_name,150),supplier_url=supplierURL(x.supplier_url),sourcing_notes=clean(x.sourcing_notes,2000);
+ if(!supplier_name&&!supplier_url)throw fail(400,'Enter the primary supplier name or link.');
+ const supplier_cost_cents=sourceCost(x.supplier_cost_cents,'supplier cost'),inbound_shipping_cents=sourceCost(x.inbound_shipping_cents,'inbound shipping cost');
+ const pricing_mode=clean(x.pricing_mode||'manual'),markup_percent=x.markup_percent==null?20:Number(x.markup_percent);
+ if(!['manual','auto'].includes(pricing_mode)||!Number.isInteger(markup_percent)||markup_percent<0||markup_percent>500)throw fail(400,'Choose a valid pricing mode and markup from 0 to 500%.');
+ if(pricing_mode==='auto'&&supplier_cost_cents===null)throw fail(400,'Enter a supplier cost to calculate a selling price.');
+ let raw=x.backup_suppliers??[];
+ if(!Array.isArray(raw)||raw.length>10)throw fail(400,'Add up to 10 backup suppliers.');
+ const seen=new Set(supplier_url?[supplier_url]:[]);
+ const backup_suppliers=raw.map(b=>{if(!b||typeof b!=='object'||Array.isArray(b))throw fail(400,'Invalid backup supplier.');const name=clean(b.name,150),url=supplierURL(b.url),notes=clean(b.notes,300);if(!url)throw fail(400,'Each backup supplier needs a product link.');if(seen.has(url))throw fail(400,'Remove duplicate supplier links.');seen.add(url);return {name,url,notes}});
+ return {supplier_name,supplier_url,supplier_cost_cents,inbound_shipping_cents,sourcing_notes,pricing_mode,markup_percent,backup_suppliers};
+}
+function automaticPrice(source){const landed=source.supplier_cost_cents+(source.inbound_shipping_cents??0);const price=Math.round(landed*(100+source.markup_percent)/10000)*100;if(!Number.isSafeInteger(price)||price<0||price>100000000)throw fail(400,'Calculated price is outside the supported range.');return price}
+const US_DESTINATIONS=new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY OTHER'.split(' '));
+function estimatedTax(subtotal,state){return state==='MA'?Math.round(subtotal*625/10000):null}
+function publicListing(p){const {fulfillment_type,order_limit,stock,...rest}=p;return {...rest,stock:specialOrder(p)?null:stock,request_limit:productLimit(p)}}
 
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
@@ -123,7 +140,7 @@ export default async function handler(req,res){
  let q=db.from('products').select(publicProductFields).order('created_at',{ascending:false});
  if(!admin)q=q.eq('status','active').or('stock.gt.0,and(fulfillment_type.eq.special_order,order_limit.gt.0)');
  const rows=checked(await q);
- if(!admin)return res.json(rows);
+ if(!admin)return res.json(rows.map(publicListing));
  const ids=rows.filter(specialOrder).map(p=>p.id);
  const sources=await fetchSources(db,ids);
  const byId=new Map(sources.map(x=>[x.product_id,x]));
@@ -138,12 +155,15 @@ export default async function handler(req,res){
  }
  if(route==='admin/products'&&method==='POST'){
  needOwner();const x=body(req),title=clean(x.title,100),category=clean(x.category),condition=clean(x.condition),fitment=clean(x.fitment,200),description=clean(x.description,3000),cents=Number(x.cents),stock=Number(x.stock),status=clean(x.status),id=clean(x.id)||randomUUID(),photo=clean(x.photo,2000);
- if(!title||!cats.includes(category)||!['New','Used'].includes(condition)||!Number.isInteger(cents)||cents<0||cents>100000000||!Number.isInteger(stock)||stock<0||stock>10000||!['active','draft','sold'].includes(status)||condition==='Used'&&stock>1)throw fail(400,'Check listing fields; used parts must be listed individually.');
+ if(!title||!cats.includes(category)||!['New','Used'].includes(condition)||!Number.isInteger(stock)||stock<0||stock>10000||!['active','draft','sold'].includes(status)||condition==='Used'&&stock>1)throw fail(400,'Check listing fields; used parts must be listed individually.');
  if(photo&&!photo.startsWith(url.replace(/\/$/,'')+'/storage/v1/object/public/parts/'))throw fail(400,'Invalid photo URL.');
  const fulfillment_type=clean(x.fulfillment_type||'in_stock'),order_limit=fulfillment_type==='special_order'?Number(x.order_limit):1,lead_time=fulfillment_type==='special_order'?clean(x.lead_time,160):'',part_number=clean(x.part_number,100);
  if(!['in_stock','special_order'].includes(fulfillment_type)||!Number.isInteger(order_limit)||order_limit<1||order_limit>100||!uuidRx.test(id)||fulfillment_type==='special_order'&&(stock!==0||!lead_time||condition==='Used'&&order_limit!==1))throw fail(400,'Check fulfillment, lead time and request limit. Special-order parts must have zero in-house stock.');
  const source=fulfillment_type==='special_order'?privateSource(x):null;
- const payload={id,title,category,condition,fitment,description,cents,stock,status,photo:photo||null,fulfillment_type,order_limit,lead_time,part_number};
+ const sellingCents=source?.pricing_mode==='auto'?automaticPrice(source):cents;
+ if(!Number.isInteger(sellingCents)||sellingCents<0||sellingCents>100000000)throw fail(400,'Enter a valid selling price.');
+ const shipping_type=clean(x.shipping_type,80),shipping_eta=clean(x.shipping_eta,160);
+ const payload={id,title,category,condition,fitment,description,cents:sellingCents,stock,status,photo:photo||null,fulfillment_type,order_limit,lead_time,part_number,shipping_type,shipping_eta};
  if(Object.hasOwn(x,'fitment_rules'))payload.fitment_rules=validateFitment(x.fitment_rules);
  checked(await db.rpc('save_725_product_listing',{product_data:payload,source_data:source}));return res.json({id});
  }
@@ -169,9 +189,16 @@ export default async function handler(req,res){
  if(kind==='purchase'){
  if(!Array.isArray(x.items)||!x.items.length||x.items.length>30)throw fail(400,'Your cart is empty or too large.');
  const counts=new Map();for(const i of x.items){const key=clean(i.id),q=Number(i.quantity);if(!Number.isInteger(q)||q<1||q>100)throw fail(400,'Invalid quantity.');counts.set(key,(counts.get(key)||0)+q)}
- for(const [id,quantity] of counts){const p=checked(await db.from('products').select('*').eq('id',id).maybeSingle());if(!p||p.status!=='active'||!Number.isInteger(quantity)||quantity>productLimit(p))throw fail(409,'One or more parts are unavailable or exceed the request quantity limit.');if(specialOrder(p)&&x.specialOrderAcknowledged!==true)throw fail(400,'Please acknowledge the special-order availability terms.');if(p.condition==='Used'&&!x.asIs)throw fail(400,'Please acknowledge the used-part as-is terms.');items.push({id:p.id,title:p.title,condition:p.condition,cents:p.cents,quantity,fulfillment_type:p.fulfillment_type||'in_stock',lead_time:specialOrder(p)?p.lead_time:'',part_number:p.part_number||''});total+=p.cents*quantity;}
+ for(const [id,quantity] of counts){const p=checked(await db.from('products').select('*').eq('id',id).maybeSingle());if(!p||p.status!=='active'||!Number.isInteger(quantity)||quantity>productLimit(p))throw fail(409,'One or more parts are unavailable or exceed the request quantity limit.');if(specialOrder(p)&&x.availabilityAcknowledged!==true&&x.specialOrderAcknowledged!==true)throw fail(400,'Please acknowledge that availability and delivery estimates will be confirmed before payment.');if(p.condition==='Used'&&!x.asIs)throw fail(400,'Please acknowledge the used-part as-is terms.');items.push({id:p.id,title:p.title,condition:p.condition,cents:p.cents,quantity,fulfillment_type:p.fulfillment_type||'in_stock',lead_time:specialOrder(p)?p.lead_time:'',part_number:p.part_number||'',shipping_type:p.shipping_type||'',shipping_eta:p.shipping_eta||''});total+=p.cents*quantity;}
  }else if(!details)throw fail(400,'Enter your service and vehicle details.');
- const id=randomUUID();checked(await db.from('requests').insert({id,kind,name,email,phone,details,items,total}));return res.status(201).json({id});
+ let shipping_state='',shipping_zip='',estimated_tax_cents=null;
+ if(kind==='purchase'){
+ shipping_state=clean(x.shipping_state,10).toUpperCase();shipping_zip=clean(x.shipping_zip,20);
+ if(shipping_state&&!US_DESTINATIONS.has(shipping_state))throw fail(400,'Choose a valid shipping destination.');
+ if(shipping_zip&&shipping_state&&shipping_state!=='OTHER'&&!/^\d{5}(?:-\d{4})?$/.test(shipping_zip))throw fail(400,'Enter a valid US shipping ZIP code.');
+ estimated_tax_cents=estimatedTax(total,shipping_state);
+ }
+ const id=randomUUID();checked(await db.from('requests').insert({id,kind,name,email,phone,details,items,total,shipping_state,shipping_zip,estimated_tax_cents}));return res.status(201).json({id});
  }
   if(route==='oem/assemblies'&&method==='GET'){
   const v={...vehicleFields({type:req.query.type,make:req.query.make,model:req.query.model}),year:vehicleYear(Number(req.query.year))};
