@@ -106,43 +106,45 @@ const style=el('style',{textContent:`
 .model725-tools .btn{min-height:36px;padding:7px 13px;font-size:13px}.model725-hint{text-align:center;color:#bbb;padding:0 10px 10px;font-size:12px}
 .model725-viewbutton{width:100%;margin-top:8px}.model725-viewarea{margin:12px 0}.model725-admin{margin-top:22px}.model725-admin h2{margin-bottom:12px}.model725-admin .btns{flex-wrap:wrap}.model725-admin label{display:grid;gap:5px}.model725-admin .msg{overflow-wrap:anywhere}.model725-admin select,.model725-admin input{max-width:100%;width:100%}
 `});document.head.append(style);
-let ids=new Set(), detailCleanup=()=>{},detailRun=0;
-const detailDialog=document.querySelector('#detail'),detailBody=document.querySelector('#detailBody');
+let ids=new Set(),idsReady=false,detailCleanup=()=>{},detailRun=0,currentId=null,autoPending=false;
+const detailBody=document.querySelector('#detailBody');
 function closeViewer(){detailRun++;detailCleanup();detailCleanup=()=>{};}
-if(detailDialog)detailDialog.addEventListener('close',closeViewer);
 async function openModel(host,id,admin=false){
   const model=await modelAPI('?id='+encodeURIComponent(id)+(admin?'&admin=1':''));
   const r=await fetch(model.url);if(!r.ok)throw Error('Could not load the model. Try again.');
   return parseSTL(await r.arrayBuffer());
 }
 function attachDetail(id,auto=false){
-  if(!detailBody||!detailDialog?.open||!ids.has(id))return;
-  if(detailBody.querySelector('.model725-viewarea')){if(auto)detailBody.querySelector('.model725-viewarea button')?.click();return;}
-  const area=el('div',{className:'model725-viewarea'}),holder=el('div'),photo=detailBody.querySelector('.detail-photo');
+  if(!detailBody||currentId!==id||document.querySelector('#part')?.hidden)return;
+  if(auto)autoPending=true;
+  if(!idsReady||!ids.has(id))return;
+  const mount=detailBody.querySelector('#partModelMount'),photo=detailBody.querySelector('.part-photo');if(!mount)return;
+  const existing=mount.querySelector('.model725-viewarea');
+  if(existing){const toggle=existing.querySelector('.model725-viewbutton');if(autoPending&&toggle&&!toggle.dataset.open&&!toggle.disabled){autoPending=false;toggle.click()}return}
+  const area=el('div',{className:'model725-viewarea'}),holder=el('div');
   const toggle=button('View 3D model',async()=>{
     if(toggle.dataset.open){closeViewer();holder.replaceChildren();if(photo)photo.hidden=false;delete toggle.dataset.open;toggle.textContent='View 3D model';return;}
     closeViewer();const run=detailRun;toggle.disabled=true;toggle.textContent='Loading 3D model…';
-    try{const vertices=await openModel(holder,id);if(run!==detailRun||!detailDialog.open)return;detailCleanup=viewer(holder,vertices);if(photo)photo.hidden=true;toggle.dataset.open='1';toggle.textContent='Close 3D view';}
-    catch(e){if(run===detailRun){holder.replaceChildren(el('p',{className:'notice',textContent:e.message}));toggle.textContent='Retry 3D model';}}
-    finally{if(run===detailRun)toggle.disabled=false;}
+    try{const vertices=await openModel(holder,id);if(run!==detailRun||currentId!==id||!mount.isConnected)return;detailCleanup=viewer(holder,vertices);if(photo)photo.hidden=true;toggle.dataset.open='1';toggle.textContent='Show product photo';}
+    catch(e){if(run===detailRun&&currentId===id){holder.replaceChildren(el('p',{className:'notice',textContent:e.message}));toggle.textContent='Retry 3D model';}}
+    finally{if(run===detailRun&&currentId===id)toggle.disabled=false;}
   },'btn dark model725-viewbutton');
-  area.append(holder,toggle);if(photo)photo.after(area);else detailBody.querySelector('.modal-head').after(area);
-  if(auto)toggle.click();
+  area.append(holder,toggle);mount.append(area);
+  if(autoPending){autoPending=false;toggle.click()}
 }
 function addBadges(){
   for(const card of document.querySelectorAll('#products .product,#latest .product')){
     const id=card.querySelector('[data-detail]')?.dataset.detail,body=card.querySelector('.product-body');
     const existing=card.querySelector('.model725-cardbutton');
     if(!ids.has(id)){existing?.remove();continue;}
-    if(body&&!existing){const b=button('View 3D',e=>{e.stopPropagation();if(typeof window.detail==='function'){window.detail(id);attachDetail(id,true);}},'btn light model725-viewbutton model725-cardbutton');body.append(b);}
+    if(body&&!existing){const b=button('View 3D',e=>{e.stopPropagation();if(typeof window.detail==='function')window.detail(id,true)},'btn light model725-viewbutton model725-cardbutton');body.append(b);}
   }
 }
-async function refreshIDs(){try{const r=await modelAPI();ids=new Set(r.ids);addBadges();}catch{/* Existing shop remains available without model storage. */}}
+async function refreshIDs(){try{const r=await modelAPI();ids=new Set(r.ids);idsReady=true;addBadges();if(currentId)attachDetail(currentId)}catch{/* Existing shop remains available without model storage. */}}
 for(const target of ['#products','#latest']){const node=document.querySelector(target);if(node)new MutationObserver(addBadges).observe(node,{childList:true,subtree:true});}
-if(typeof window.detail==='function'){
-  const original=window.detail;
-  window.detail=function(id){closeViewer();original.call(this,id);attachDetail(id);};
-}
+document.addEventListener('725:product-page',e=>{const {id,auto}=e.detail;if(id!==currentId){closeViewer();currentId=id;autoPending=false}if(id)attachDetail(id,auto)});
+// The base script can open a direct product link before this add-on loads.
+if(!document.querySelector('#part')?.hidden){try{if(location.hash.startsWith('#part/'))currentId=decodeURIComponent(location.hash.slice(6))}catch{}}
 refreshIDs();
 
 const adminInventory=document.querySelector('#adminInventory'),form=document.querySelector('#productForm');
