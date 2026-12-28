@@ -1,0 +1,28 @@
+{
+  "assemblies": [
+    {
+      "type": "ATV",
+      "year": 2007,
+      "make": "Suzuki",
+      "model": "",
+      "key": "",
+      "title": "",
+      "source": "",
+      "source_url": "",
+      "diagram_url": "",
+      "parts": [
+        {
+          "ref": "",
+          "number": "",
+          "description": "",
+          "qty": null,
+          "x": null,
+          "y": null,
+          "supplier": "",
+          "supplier_url": "",
+          "affiliate": false
+        }
+      ]
+    }
+  ]
+}

@@ -17,6 +17,32 @@ function vehicleYear(v){if(!Number.isInteger(v)||v<yearMin||v>yearMax())throw fa
 function validateGarage(raw){if(!Array.isArray(raw?.vehicles)||raw.vehicles.length>15)throw fail(400,'Garage can hold up to 15 vehicles.');const seenIds=new Set(),seenVehicles=new Set();const vehicles=raw.vehicles.map(v=>{const id=String(v?.id||'');if(!uuidRx.test(id)||seenIds.has(id))throw fail(400,'Invalid garage vehicle.');seenIds.add(id);const f=vehicleFields(v),year=vehicleYear(v.year),key=[f.type,year,normVehicle(f.make),normVehicle(f.model)].join('|');if(seenVehicles.has(key))throw fail(400,'Vehicle already exists in your garage.');seenVehicles.add(key);return {id,...f,year}});const active=raw.active==null?null:String(raw.active);if(active!==null&&!seenIds.has(active))throw fail(400,'Selected vehicle is not in your garage.');return {vehicles,active}}
 function validateFitment(raw){const mode=String(raw?.mode||'');if(!['unknown','universal','specific'].includes(mode)||!Array.isArray(raw.vehicles)||raw.vehicles.length>12)throw fail(400,'Invalid compatibility settings.');if(mode!=='specific'){if(raw.vehicles.length)throw fail(400,'Unexpected vehicle fitment rules.');return {mode,vehicles:[]}}if(!raw.vehicles.length)throw fail(400,'Add at least one confirmed vehicle.');return {mode,vehicles:raw.vehicles.map(v=>{const f=vehicleFields(v),yearFrom=vehicleYear(v.yearFrom),yearTo=vehicleYear(v.yearTo);if(yearFrom>yearTo)throw fail(400,'Fitment year range is reversed.');return {...f,yearFrom,yearTo}})}}
 
+const oemVehicleKey=v=>[v.type,v.year,normVehicle(v.make),normVehicle(v.model)].join('|');
+function oemText(v,max,label,required=false){if(typeof v!=='string'&&v!=null)throw fail(400,'Invalid '+label+'.');const s=String(v??'').trim();if(s.length>max||required&&!s)throw fail(400,'Enter a valid '+label+'.');return s}
+function oemURL(v,label,local=false){const s=oemText(v,2000,label);if(!s)return '';if(local&&/^\/oem-diagrams\/[a-zA-Z0-9_./-]+\.(png|jpe?g|webp)$/i.test(s)&&!s.includes('..')&&!s.includes('//'))return s;try{const u=new URL(s);if(u.protocol!=='https:'||u.username||u.password||!u.hostname.includes('.'))throw Error();return u.href}catch{throw fail(400,label+' must use HTTPS'+(local?' or /oem-diagrams/...':'')+'.')}}
+function validateOEMAssembly(x){
+ if(!x||typeof x!=='object'||Array.isArray(x))throw fail(400,'Invalid assembly.');
+ const v={...vehicleFields(x),year:vehicleYear(x.year)};
+ const title=oemText(x.title,150,'assembly name',true),assembly_key=oemText(x.key,100,'assembly key',true);
+ if(!/^[a-z0-9][a-z0-9_-]*$/.test(assembly_key))throw fail(400,'Assembly key must contain lowercase letters, numbers, hyphens or underscores only.');
+ const source=oemText(x.source,150,'source/provider name',true),source_url=oemURL(x.source_url,'Source link'),diagram_url=oemURL(x.diagram_url,'Diagram URL',true);
+ if(!diagram_url)throw fail(400,'A licensed diagram URL is required.');
+ if(!Array.isArray(x.parts)||!x.parts.length||x.parts.length>250)throw fail(400,'Provide 1–250 parts for each assembly.');
+ const parts=x.parts.map(p=>{
+ if(!p||typeof p!=='object'||Array.isArray(p))throw fail(400,'Invalid part row.');
+ const ref=oemText(p.ref,20,'reference number',true),number=oemText(p.number,80,'OEM part number',true),description=oemText(p.description,220,'part description',true),qty=p.qty==null?null:p.qty;
+ if(qty!==null&&(!Number.isInteger(qty)||qty<1||qty>9999))throw fail(400,'Quantity must be a positive integer or null.');
+ let x=p.x==null?null:p.x,y=p.y==null?null:p.y;
+ if((x===null)!==(y===null)||x!==null&&(typeof x!=='number'||typeof y!=='number'||!Number.isFinite(x)||!Number.isFinite(y)||x<0||x>100||y<0||y>100))throw fail(400,'Hotspots need both x and y coordinates between 0 and 100, or both null.');
+ const supplier_url=oemURL(p.supplier_url,'Supplier link'),supplier=oemText(p.supplier,80,'supplier name'),affiliate=p.affiliate===true;
+ if((supplier_url&&!supplier)||(!supplier_url&&(supplier||affiliate)))throw fail(400,'Provide a supplier name and link together. Affiliate links require both.');
+ return {ref,number,description,qty,x,y,supplier,supplier_url,affiliate};
+ });
+ return {...v,vehicle_key:oemVehicleKey(v),assembly_key,title,source,source_url,diagram_url,parts,updated_at:new Date().toISOString()};
+}
+const oemSummary='id,type,year,make,model,assembly_key,title,source,updated_at';
+function publicOEMRow(r){return {id:r.id,type:r.type,year:r.year,make:r.make,model:r.model,key:r.assembly_key,title:r.title,source:r.source,source_url:r.source_url,diagram_url:r.diagram_url,parts:r.parts,updated_at:r.updated_at}}
+
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  try {
@@ -128,6 +154,31 @@ export default async function handler(req,res){
  }else if(!details)throw fail(400,'Enter your service and vehicle details.');
  const id=randomUUID();checked(await db.from('requests').insert({id,kind,name,email,phone,details,items,total}));return res.status(201).json({id});
  }
+  if(route==='oem/assemblies'&&method==='GET'){
+  const v={...vehicleFields({type:req.query.type,make:req.query.make,model:req.query.model}),year:vehicleYear(Number(req.query.year))};
+  const rows=checked(await db.from('oem_assemblies').select(oemSummary).eq('vehicle_key',oemVehicleKey(v)).order('title',{ascending:true}).limit(500));
+  return res.json(rows);
+ }
+ if(route==='oem/assembly'&&method==='GET'){
+  const id=clean(req.query.id,64);if(!uuidRx.test(id))throw fail(400,'Invalid assembly ID.');
+  const r=checked(await db.from('oem_assemblies').select('*').eq('id',id).maybeSingle());if(!r)throw fail(404,'Assembly not found.');
+  return res.json(publicOEMRow(r));
+ }
+ if(route==='admin/oem'&&method==='GET'){
+  needOwner();const rows=checked(await db.from('oem_assemblies').select(oemSummary).order('updated_at',{ascending:false}).limit(500));return res.json(rows);
+ }
+ if(route==='admin/oem'&&method==='POST'){
+  needOwner();const x=body(req);if(x.rights!==true)throw fail(400,'Confirm publication rights before importing.');
+  if(!Array.isArray(x.assemblies)||!x.assemblies.length||x.assemblies.length>20||JSON.stringify(x).length>2500000)throw fail(400,'Import 1–20 assemblies and keep each batch under 2.5 MB.');
+  const rows=x.assemblies.map(validateOEMAssembly),keys=new Set();
+  for(const r of rows){const k=r.vehicle_key+'|'+r.assembly_key;if(keys.has(k))throw fail(400,'Duplicate vehicle/assembly key in import.');keys.add(k)}
+  checked(await db.from('oem_assemblies').upsert(rows,{onConflict:'vehicle_key,assembly_key'}));return res.json({ok:true,count:rows.length});
+ }
+ if(route==='admin/oem/delete'&&method==='POST'){
+  needOwner();const id=clean(body(req).id,64);if(!uuidRx.test(id))throw fail(400,'Invalid assembly ID.');
+  checked(await db.from('oem_assemblies').delete().eq('id',id));return res.json({ok:true});
+ }
+
  if(route==='admin/projects'&&(method==='GET'||method==='POST')){
   needOwner();
   if(method==='GET'){
