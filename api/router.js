@@ -128,6 +128,29 @@ export default async function handler(req,res){
  }else if(!details)throw fail(400,'Enter your service and vehicle details.');
  const id=randomUUID();checked(await db.from('requests').insert({id,kind,name,email,phone,details,items,total}));return res.status(201).json({id});
  }
+ if(route==='admin/projects'&&(method==='GET'||method==='POST')){
+  needOwner();
+  if(method==='GET'){
+   const rows=checked(await db.from('shop_projects').select('*').order('updated_at',{ascending:false}));
+   return res.json(rows);
+  }
+  const x=body(req),id=clean(x.id,64),title=clean(x.title,150),customer_name=clean(x.customer_name,100),customer_email=clean(x.customer_email,254).toLowerCase(),customer_phone=clean(x.customer_phone,60),vehicle=clean(x.vehicle,150),category=clean(x.category,60),status=clean(x.status,40),due_date=clean(x.due_date,20)||null,source_request_id=clean(x.source_request_id,64)||null;
+  const validStatuses=['new','awaiting_approval','scheduled','in_progress','waiting_parts','completed','cancelled','archived'];
+  const validCategories=['Repair / service','Engine rebuild','Custom fabrication','3D design / printing','Parts order','Other'];
+  if(!title||!customer_name)throw fail(400,'Enter a project name and customer name.');
+  if(customer_email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer_email))throw fail(400,'Enter a valid customer email.');
+  if(!validStatuses.includes(status)||!validCategories.includes(category))throw fail(400,'Choose a valid status and job type.');
+  if(id&&!uuidRx.test(id)||source_request_id&&!uuidRx.test(source_request_id))throw fail(400,'Invalid project or request ID.');
+  if(due_date&&(!/^\d{4}-\d{2}-\d{2}$/.test(due_date)||due_date<'1900-01-01'||due_date>'2200-12-31'||!Number.isFinite(Date.parse(due_date))||new Date(due_date).toISOString().slice(0,10)!==due_date))throw fail(400,'Enter a valid target date.');
+  const estimate_cents=x.estimate_cents==null?null:x.estimate_cents;
+  if(estimate_cents!==null&&(!Number.isSafeInteger(estimate_cents)||estimate_cents<0||estimate_cents>100000000))throw fail(400,'Enter a valid estimate.');
+  const payload={title,customer_name,customer_email,customer_phone,vehicle,category,status,due_date,estimate_cents,description:clean(x.description,5000),notes:clean(x.notes,5000),source_request_id,updated_at:new Date().toISOString()};
+  if(source_request_id){const request=checked(await db.from('requests').select('id').eq('id',source_request_id).maybeSingle());if(!request)throw fail(400,'The original request no longer exists.');}
+  const result=id?await db.from('shop_projects').update(payload).eq('id',id).select('*').maybeSingle():await db.from('shop_projects').insert(payload).select('*').single();
+  if(result.error?.code==='23505')throw fail(409,'A project already exists for this request. Find it in the Projects list.');
+  const project=checked(result);if(!project)throw fail(404,'Project not found.');
+  return res.status(id?200:201).json(project);
+ }
  if(route==='admin/requests'&&method==='GET'){needOwner();const data=checked(await db.from('requests').select('*').order('created_at',{ascending:false}));return res.json(data.map(r=>({...r,items:JSON.stringify(r.items)})))}
  if(route==='admin/requests'&&method==='POST'){needOwner();const x=body(req);if(!statuses.includes(x.status))throw fail(400,'Invalid status.');checked(await db.from('requests').update({status:x.status}).eq('id',clean(x.id)));return res.json({ok:true})}
  throw fail(404,'Not found.');
