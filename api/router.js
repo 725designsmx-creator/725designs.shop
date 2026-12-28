@@ -8,6 +8,15 @@ const cookie=(token,maxAge)=>'725_session='+encodeURIComponent(token)+'; Max-Age
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const checked=result=>{if(result.error)throw Error(result.error.message);return result.data};
 function body(req){return typeof req.body==='string'?JSON.parse(req.body):req.body||{}}
+
+const yearMin=1960,yearMax=()=>new Date().getFullYear()+1;
+const uuidRx=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const normVehicle=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function vehicleFields(v){const type=String(v?.type||''),make=String(v?.make||'').trim(),model=String(v?.model||'').trim();if(!['Dirt bike','ATV'].includes(type)||!normVehicle(make)||make.length>50||!normVehicle(model)||model.length>80)throw fail(400,'Enter a valid vehicle type, make and model.');return {type,make,model}}
+function vehicleYear(v){if(!Number.isInteger(v)||v<yearMin||v>yearMax())throw fail(400,'Enter a valid vehicle year.');return v}
+function validateGarage(raw){if(!Array.isArray(raw?.vehicles)||raw.vehicles.length>15)throw fail(400,'Garage can hold up to 15 vehicles.');const seenIds=new Set(),seenVehicles=new Set();const vehicles=raw.vehicles.map(v=>{const id=String(v?.id||'');if(!uuidRx.test(id)||seenIds.has(id))throw fail(400,'Invalid garage vehicle.');seenIds.add(id);const f=vehicleFields(v),year=vehicleYear(v.year),key=[f.type,year,normVehicle(f.make),normVehicle(f.model)].join('|');if(seenVehicles.has(key))throw fail(400,'Vehicle already exists in your garage.');seenVehicles.add(key);return {id,...f,year}});const active=raw.active==null?null:String(raw.active);if(active!==null&&!seenIds.has(active))throw fail(400,'Selected vehicle is not in your garage.');return {vehicles,active}}
+function validateFitment(raw){const mode=String(raw?.mode||'');if(!['unknown','universal','specific'].includes(mode)||!Array.isArray(raw.vehicles)||raw.vehicles.length>12)throw fail(400,'Invalid compatibility settings.');if(mode!=='specific'){if(raw.vehicles.length)throw fail(400,'Unexpected vehicle fitment rules.');return {mode,vehicles:[]}}if(!raw.vehicles.length)throw fail(400,'Add at least one confirmed vehicle.');return {mode,vehicles:raw.vehicles.map(v=>{const f=vehicleFields(v),yearFrom=vehicleYear(v.yearFrom),yearTo=vehicleYear(v.yearTo);if(yearFrom>yearTo)throw fail(400,'Fitment year range is reversed.');return {...f,yearFrom,yearTo}})}}
+
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  try {
@@ -27,6 +36,11 @@ export default async function handler(req,res){
  const account=u=>({signedIn:!!u,owner:isOwner(u),email:u?.email||null});
  const needOwner=()=>{if(!owner)throw fail(403,'Owner login required.')};
  if(route==='me'&&method==='GET')return res.json(account(user));
+ if(route==='account/garage'&&(method==='GET'||method==='POST')){
+ if(!user)throw fail(401,'Sign in to access your account garage.');
+ if(method==='GET'){const row=checked(await db.from('customer_garages').select('state').eq('user_id',user.id).maybeSingle());return res.json(row?.state||{vehicles:[],active:null})}
+ const state=validateGarage(body(req));checked(await db.from('customer_garages').upsert({user_id:user.id,state,updated_at:new Date().toISOString()},{onConflict:'user_id'}));return res.json(state);
+ }
  if(route==='account/forgot-password'&&method==='POST'){
  const x=body(req),email=clean(x.email,254).toLowerCase();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Enter a valid email address.');
@@ -86,7 +100,7 @@ export default async function handler(req,res){
  needOwner();const x=body(req),title=clean(x.title,100),category=clean(x.category),condition=clean(x.condition),fitment=clean(x.fitment,200),description=clean(x.description,3000),cents=Number(x.cents),stock=Number(x.stock),status=clean(x.status),id=clean(x.id)||randomUUID(),photo=clean(x.photo,2000);
  if(!title||!cats.includes(category)||!['New','Used'].includes(condition)||!Number.isInteger(cents)||cents<0||cents>100000000||!Number.isInteger(stock)||stock<0||stock>10000||!['active','draft','sold'].includes(status)||condition==='Used'&&stock>1)throw fail(400,'Check listing fields; used parts must be listed individually.');
  if(photo&&!photo.startsWith(url.replace(/\/$/,'')+'/storage/v1/object/public/parts/'))throw fail(400,'Invalid photo URL.');
- checked(await db.from('products').upsert({id,title,category,condition,fitment,description,cents,stock,status,photo:photo||null}));return res.json({id});
+ const payload={id,title,category,condition,fitment,description,cents,stock,status,photo:photo||null};if(Object.hasOwn(x,'fitment_rules'))payload.fitment_rules=validateFitment(x.fitment_rules);checked(await db.from('products').upsert(payload));return res.json({id});
  }
  if(route==='admin/products/delete'&&method==='POST'){
  needOwner();const id=clean(body(req).id,64);

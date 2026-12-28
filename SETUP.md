@@ -1,10 +1,10 @@
-# 725 Designs — standalone product pages
-Upload both files in the existing GitHub repository, replacing the matching files in public/:
-- public/index.html
-- public/models.js
+# 725 Designs — My Garage and verified part fitment
 
-Commit both in the same deployment. No SQL, SMTP, auth or API changes are required if the existing STL viewer backend is already installed. If it is not, follow the original 3D viewer ZIP instructions for models.sql and api/models.js.
+1. In Supabase, open SQL Editor, paste garage.sql and Run. It adds a structured fitment field to products and an account garage table with RLS enabled. Existing products default to Not verified; no listings or accounts are modified otherwise.
+2. In GitHub, replace only `public/index.html` and `api/router.js` with these two files. Commit together to main. Leave `public/models.js` and `api/models.js` in place. No new environment variables are needed.
+3. Visit the website and use Add vehicle / My Garage. Enter vehicle type, year, make and model, add it, then choose Shop matching parts. A guest garage is saved in that browser; logged-in customers have a separate account-synced garage (guest vehicles are not automatically imported). Multiple vehicles are supported, up to 15.
+4. In Owner dashboard, edit your test product. Under Garage compatibility select Specific vehicles and enter the confirmed make, model, type and inclusive year range. You can add multiple rules. Universal parts may be explicitly marked Universal. Existing fitment notes remain visible and Not verified listings never count as confirmed matches. Customers can switch off matching-only to browse every part.
 
-Product images, names and View part links now navigate to a dedicated #part/<id> URL instead of opening a dialog. Browser Back/Forward and direct product links use the new route. The product page has full-size media, condition, fitment, description, price, stock, Add to cart, View cart and View 3D controls for parts with models. The original model upload section, password reset and embedded STAR7 font remain intact. The file references the existing product and model endpoints.
+This is a manually entered make/model system with common-brand suggestions, not an exhaustive OEM year/make/model catalog. Matching is exact after removing punctuation and case for make and model, plus type and year range.
 
-Validated JavaScript syntax and simulated navigation, loading, missing listing, cart click and model events. Actual browser layout, signed model downloads and WebGL rendering require a live test after deployment; the local browser binary was unavailable. This is based on the last delivered full index.html and the original standalone STL viewer files, not a newly fetched live repository revision.
+Validation: syntax checks and simulated API tests of account isolation, authentication, origin, input and fitment validation; matching tests for exact normalized models, wrong years/types, universal and unknown. No live Supabase migration or browser deployment was performed. Built from the last delivered deletion/contrast update, preserving product pages, password reset, STAR7 and existing model script references.
