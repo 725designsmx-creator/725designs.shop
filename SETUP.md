@@ -1,32 +1,14 @@
-# 725 Designs — password reset codes
+# 725 Designs — STAR7 typography update
 
-## 1. Configure branded email delivery (one-time setup)
-Use your existing verified email provider if you have one. Otherwise use Resend at https://resend.com/.
-- Add and verify the sending domain 725designs.shop (or a dedicated sending subdomain if you prefer) with your email provider. Add the exact DNS records given by that provider in Porkbun. Do not remove or change your Vercel website A/CNAME records. Do not duplicate existing SPF records.
-- Create an SMTP credential/API key in your provider.
-- In the 725designs Supabase project, open Authentication > Emails > SMTP Settings (or the Custom SMTP section in project authentication settings). Enable custom SMTP.
-- For Resend on the verified root domain, enter:
-  - Sender email: accounts@725designs.shop
-  - Sender name: 725 Designs
-  - Host: smtp.resend.com
-  - Port: 465
-  - Username: resend
-  - Password: the Resend API key (keep private; never commit to GitHub)
-- Save. Other Supabase authentication emails will also use this sender.
+This is an independent, CSS-only update for the existing GitHub/Vercel website. It does not replace index.html, the password reset code, the STL viewer, the API, or Supabase settings.
 
-## 2. Set the password recovery email template
-In Supabase, open Authentication > Emails > Reset password.
-Set subject to: 725 Designs - Your password reset code
-Open reset-code-email.html in a text editor, copy all its source into the message/template editor, and save.
-The literal {{ .Token }} is required. Do not use {{ .ConfirmationURL }} in this recovery template.
-Keep your site URL and redirect settings intact; this recovery flow does not require a reset link.
+1. Extract this ZIP and upload both files to the existing GitHub repository's public folder:
+   - public/STAR7.ttf
+   - public/brand-font.css
+2. Edit your CURRENT public/index.html on GitHub. Find the closing `</head>` tag, and paste this line directly before it (after the existing `</style>` tag):
 
-## 3. Upload website changes
-Extract the ZIP and upload only the contents of the api and public folders, preserving the paths:
-- api/router.js
-- public/index.html
-Commit to main in the existing GitHub repository. Allow GitHub/Vercel to deploy. No database migration or new Vercel variables are required. Preserve existing owner ID/email settings.
+        <link rel="stylesheet" href="/brand-font.css">
 
-## 4. Test
-Use Login > Forgot password? > Send reset code. Check the mailbox (including spam). Enter the code, email, and new password. Log in with the new password. Verify owner access remains restricted to your existing owner account.
-The website code was syntax-checked and mocked recovery tested. Actual SMTP delivery and live Supabase authentication require your configuration and a real test. The previous link-based recovery no longer works with this patch; update the email template and website together.
+3. Commit the three changes to main. Wait for the Vercel production deployment, then refresh the live site (Ctrl+F5).
+
+STAR7 now styles the 725 Designs wordmark, hero headline, primary section headings, and service cards. Product details, navigation, forms and account controls retain the existing readable font. The font is provided as supplied, with an Arial/Helvetica fallback. The included font is marked copyright GFRcreative; confirm you have a license covering commercial web embedding before deploying it publicly. No additional font provider is required.
