@@ -1,0 +1,778 @@
+[
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX250R",
+    "first": 1986,
+    "last": 1989,
+    "source": "https://en.wikipedia.org/wiki/Honda_TRX250R"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX200",
+    "first": 1984,
+    "last": 1984,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX350",
+    "first": 1986,
+    "last": 1986,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX250X",
+    "first": 1987,
+    "last": 1987,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX350D",
+    "first": 1987,
+    "last": 1987,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX450S",
+    "first": 1998,
+    "last": 1998,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX450ES",
+    "first": 1998,
+    "last": 1998,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX400EX",
+    "first": 1999,
+    "last": 1999,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX350TM",
+    "first": 2000,
+    "last": 2000,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX350TE",
+    "first": 2000,
+    "last": 2000,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX350FM",
+    "first": 2000,
+    "last": 2000,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX350FE",
+    "first": 2000,
+    "last": 2000,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX450R",
+    "first": 2004,
+    "last": 2004,
+    "source": "https://hondanews.com/en-US/releases/release-9dbacbcef4ccf4ac61dd45004c34bf11-honda-atv-model-history-timeline-1970-present-2"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX450R",
+    "first": 2006,
+    "last": 2006,
+    "source": "https://hondanews.com/en-US/releases/release-6957827c68ce1f1fd0b022004c34c10d-2006-honda-trx450r-trx250ex-and-trx90"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX250EX",
+    "first": 2006,
+    "last": 2006,
+    "source": "https://hondanews.com/en-US/releases/release-6957827c68ce1f1fd0b022004c34c10d-2006-honda-trx450r-trx250ex-and-trx90"
+  },
+  {
+    "type": "ATV",
+    "make": "Honda",
+    "model": "TRX90",
+    "first": 2006,
+    "last": 2006,
+    "source": "https://hondanews.com/en-US/releases/release-6957827c68ce1f1fd0b022004c34c10d-2006-honda-trx450r-trx250ex-and-trx90"
+  },
+  {
+    "type": "ATV",
+    "make": "Suzuki",
+    "model": "LT250R",
+    "first": 1985,
+    "last": 1992,
+    "source": "https://en.wikipedia.org/wiki/Suzuki_LT250R"
+  },
+  {
+    "type": "ATV",
+    "make": "Suzuki",
+    "model": "LT500R",
+    "first": 1987,
+    "last": 1990,
+    "source": "https://en.wikipedia.org/wiki/Suzuki_LT500R"
+  },
+  {
+    "type": "ATV",
+    "make": "Suzuki",
+    "model": "LT-R450",
+    "first": 2006,
+    "last": 2009,
+    "source": "https://www.epa.gov/sites/default/files/documents/suzuki-agr.pdf"
+  },
+  {
+    "type": "ATV",
+    "make": "Suzuki",
+    "model": "LT-Z400",
+    "first": 2003,
+    "last": 2008,
+    "source": "https://www.namura.com/wp-content/uploads/2024/08/APP-LISTING-INTERACTIVE_20240822.pdf"
+  },
+  {
+    "type": "ATV",
+    "make": "Suzuki",
+    "model": "LT-A450X KingQuad",
+    "first": 2007,
+    "last": 2010,
+    "source": "https://www.namura.com/wp-content/uploads/2024/08/APP-LISTING-INTERACTIVE_20240822.pdf"
+  },
+  {
+    "type": "ATV",
+    "make": "Yamaha",
+    "model": "Banshee 350 (YFZ350)",
+    "first": 1987,
+    "last": 2006,
+    "source": "https://en.wikipedia.org/wiki/Yamaha_Banshee_350"
+  },
+  {
+    "type": "ATV",
+    "make": "Yamaha",
+    "model": "Warrior 350 (YFM350X)",
+    "first": 1987,
+    "last": 2004,
+    "source": "https://www.lawnmowerpros.com/manuals/yamaha-atv-manuals.asp"
+  },
+  {
+    "type": "ATV",
+    "make": "Yamaha",
+    "model": "Blaster 200 (YFS200)",
+    "first": 1988,
+    "last": 2004,
+    "source": "https://www.lawnmowerpros.com/manuals/yamaha-atv-manuals.asp"
+  },
+  {
+    "type": "ATV",
+    "make": "Yamaha",
+    "model": "Raptor 660 (YFM660R)",
+    "first": 2001,
+    "last": 2004,
+    "source": "https://www.cpsc.gov/Recalls/2005/CPSC-Yamaha-Motor-Corporation-USA-Announce-Recall-Reminder-for-ATVs-"
+  },
+  {
+    "type": "ATV",
+    "make": "Yamaha",
+    "model": "Raptor 660 (YFM660R)",
+    "first": 2005,
+    "last": 2005,
+    "source": "https://www.motosport.com/atv/oem-parts/YAMAHA"
+  },
+  {
+    "type": "ATV",
+    "make": "Yamaha",
+    "model": "YFZ450",
+    "first": 2004,
+    "last": 2005,
+    "source": "https://www.motosport.com/atv/oem-parts/YAMAHA"
+  },
+  {
+    "type": "ATV",
+    "make": "Kawasaki",
+    "model": "KFX400",
+    "first": 2003,
+    "last": 2006,
+    "source": "https://www.lasleeve.com/downloads/Wossner-Motorcycle-catalog-2014.pdf"
+  },
+  {
+    "type": "ATV",
+    "make": "Kawasaki",
+    "model": "KFX450R",
+    "first": 2008,
+    "last": 2013,
+    "source": "https://www.lasleeve.com/downloads/Wossner-Motorcycle-catalog-2014.pdf"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CR250R",
+    "first": 1980,
+    "last": 2007,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CR125R",
+    "first": 1993,
+    "last": 2007,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CR500R",
+    "first": 1984,
+    "last": 2001,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR250R",
+    "first": 1986,
+    "last": 2004,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR200R",
+    "first": 1986,
+    "last": 2002,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR600R",
+    "first": 1988,
+    "last": 2000,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR400R",
+    "first": 1996,
+    "last": 2004,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR650R",
+    "first": 2000,
+    "last": 2007,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR70R",
+    "first": 1997,
+    "last": 2003,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR80R",
+    "first": 1985,
+    "last": 2000,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR100R",
+    "first": 1985,
+    "last": 2000,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "XR50R",
+    "first": 2000,
+    "last": 2003,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CR80R",
+    "first": 1990,
+    "last": 2002,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CR85R",
+    "first": 2003,
+    "last": 2007,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CR85R Expert",
+    "first": 2003,
+    "last": 2007,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF250X",
+    "first": 2004,
+    "last": 2017,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF150R",
+    "first": 2007,
+    "last": 2026,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF150R Expert",
+    "first": 2007,
+    "last": 2026,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF230F",
+    "first": 2003,
+    "last": 2019,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF100F",
+    "first": 2004,
+    "last": 2013,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF80F",
+    "first": 2004,
+    "last": 2013,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF70F",
+    "first": 2004,
+    "last": 2012,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF250R",
+    "first": 2004,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF450RX",
+    "first": 2017,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF450R",
+    "first": 2002,
+    "last": 2025,
+    "source": "https://www.dirtrider.com/dirt-bikes/history-of-honda-crf450r/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Honda",
+    "model": "CRF450R",
+    "first": 2026,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/honda"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ250",
+    "first": 1974,
+    "last": 2026,
+    "source": "https://en.wikipedia.org/wiki/Yamaha_YZ250"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ250",
+    "first": 2027,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/yamaha/yz"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ125",
+    "first": 1990,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/yamaha/yz"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ85",
+    "first": 2003,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/yamaha/yz"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ85LW",
+    "first": 2002,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/yamaha/yz"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ65",
+    "first": 2018,
+    "last": 2027,
+    "source": "https://www.findmydirtbike.com/brands/yamaha/yz"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ250F",
+    "first": 2001,
+    "last": 2001,
+    "source": "https://www.yamaha-motor.eu/ie/en/about-us/our-history/our-racing-heritage/2000/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ450F",
+    "first": 2003,
+    "last": 2009,
+    "source": "https://global.yamaha-motor.com/business/mc/lineup/yz/yz450f.html"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ450F",
+    "first": 2010,
+    "last": 2026,
+    "source": "https://yamahamotorsports.com/Blogs.php?action=blogArticle&blog_id=yamaha-announces-2026-yz-off-road-lineup"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Yamaha",
+    "model": "YZ250F",
+    "first": 2002,
+    "last": 2026,
+    "source": "https://yamahamotorsports.com/Blogs.php?action=blogArticle&blog_id=yamaha-announces-2026-yz-off-road-lineup"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Suzuki",
+    "model": "RM125",
+    "first": 1975,
+    "last": 2008,
+    "source": "https://en.wikipedia.org/wiki/Suzuki_RM_series"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Suzuki",
+    "model": "RM250",
+    "first": 1975,
+    "last": 2008,
+    "source": "https://en.wikipedia.org/wiki/Suzuki_RM_series"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Suzuki",
+    "model": "RM-Z250",
+    "first": 2004,
+    "last": 2004,
+    "source": "https://en.wikipedia.org/wiki/Suzuki_RM_series"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Suzuki",
+    "model": "RM-Z450",
+    "first": 2023,
+    "last": 2023,
+    "source": "https://www.findmydirtbike.com/brands/suzuki"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX65",
+    "first": 2001,
+    "last": 2001,
+    "source": "https://recalls.justia.com/outdoor-recreation-and-sports/motorcycles-dirt-bikes-off-road-and-accessories/01-065/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX85",
+    "first": 2001,
+    "last": 2001,
+    "source": "https://recalls.justia.com/outdoor-recreation-and-sports/motorcycles-dirt-bikes-off-road-and-accessories/01-065/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX100",
+    "first": 2001,
+    "last": 2001,
+    "source": "https://recalls.justia.com/outdoor-recreation-and-sports/motorcycles-dirt-bikes-off-road-and-accessories/01-065/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX125",
+    "first": 2001,
+    "last": 2001,
+    "source": "https://recalls.justia.com/outdoor-recreation-and-sports/motorcycles-dirt-bikes-off-road-and-accessories/01-065/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX250",
+    "first": 2001,
+    "last": 2001,
+    "source": "https://recalls.justia.com/outdoor-recreation-and-sports/motorcycles-dirt-bikes-off-road-and-accessories/01-065/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX500",
+    "first": 2001,
+    "last": 2001,
+    "source": "https://recalls.justia.com/outdoor-recreation-and-sports/motorcycles-dirt-bikes-off-road-and-accessories/01-065/"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX65",
+    "first": 2002,
+    "last": 2002,
+    "source": "https://www.khi.co.jp/pressrelease/detail/c3010712-1.html"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX85",
+    "first": 2002,
+    "last": 2002,
+    "source": "https://www.khi.co.jp/pressrelease/detail/c3010712-1.html"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX125",
+    "first": 2002,
+    "last": 2002,
+    "source": "https://www.khi.co.jp/pressrelease/detail/c3010712-1.html"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX250",
+    "first": 2002,
+    "last": 2002,
+    "source": "https://www.khi.co.jp/pressrelease/detail/c3010712-1.html"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Suzuki",
+    "model": "RM-Z250",
+    "first": 2004,
+    "last": 2026,
+    "source": "https://shop.kpmi.us/pages/dirt-suzuki%C2%AE"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Suzuki",
+    "model": "RM-Z450",
+    "first": 2005,
+    "last": 2026,
+    "source": "https://shop.kpmi.us/pages/dirt-suzuki%C2%AE"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX250F",
+    "first": 2004,
+    "last": 2019,
+    "source": "https://shop.kpmi.us/pages/dirt-kawasaki%C2%AE"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX250",
+    "first": 2020,
+    "last": 2024,
+    "source": "https://shop.kpmi.us/pages/dirt-kawasaki%C2%AE"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX450F",
+    "first": 2006,
+    "last": 2016,
+    "source": "https://shop.kpmi.us/pages/dirt-kawasaki%C2%AE"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KLX450R",
+    "first": 2008,
+    "last": 2020,
+    "source": "https://shop.kpmi.us/pages/dirt-kawasaki%C2%AE"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX65",
+    "first": 2000,
+    "last": 2026,
+    "source": "https://apexpowersports.co.uk/pages/kawasaki-kx65-parts"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "Kawasaki",
+    "model": "KX85",
+    "first": 2001,
+    "last": 2025,
+    "source": "https://www.dimecitycycles.com/petcock-rebuild-kit-kx65-kx85-kx100-kx112.html"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "250 SX",
+    "first": 1996,
+    "last": 2021,
+    "source": "https://www.carmonamotos.com/axos/documentos/CATALOGO.TECNIUM.pdf"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "250 SX-F",
+    "first": 2006,
+    "last": 2021,
+    "source": "https://www.carmonamotos.com/axos/documentos/CATALOGO.TECNIUM.pdf"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "350 SX-F",
+    "first": 2011,
+    "last": 2021,
+    "source": "https://www.carmonamotos.com/axos/documentos/CATALOGO.TECNIUM.pdf"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "250 XC",
+    "first": 2006,
+    "last": 2014,
+    "source": "https://www.carmonamotos.com/axos/documentos/CATALOGO.TECNIUM.pdf"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "300 XC",
+    "first": 2006,
+    "last": 2014,
+    "source": "https://www.carmonamotos.com/axos/documentos/CATALOGO.TECNIUM.pdf"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "380 SX",
+    "first": 1998,
+    "last": 2002,
+    "source": "https://www.carmonamotos.com/axos/documentos/CATALOGO.TECNIUM.pdf"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "250 SX",
+    "first": 2022,
+    "last": 2027,
+    "source": "https://calibiker.club/store/dirt/brands/ktm"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "125 SX",
+    "first": 2016,
+    "last": 2027,
+    "source": "https://calibiker.club/store/dirt/brands/ktm"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "250 SX-F",
+    "first": 2022,
+    "last": 2027,
+    "source": "https://calibiker.club/store/dirt/brands/ktm"
+  },
+  {
+    "type": "Dirt bike",
+    "make": "KTM",
+    "model": "450 SX-F",
+    "first": 2016,
+    "last": 2027,
+    "source": "https://calibiker.club/store/dirt/brands/ktm"
+  }
+]

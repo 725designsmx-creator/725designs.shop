@@ -1,10 +1,26 @@
-# 725 Designs — My Garage and verified part fitment
+# 725 Designs — vehicle dropdowns and automatic catalog refresh
 
-1. In Supabase, open SQL Editor, paste garage.sql and Run. It adds a structured fitment field to products and an account garage table with RLS enabled. Existing products default to Not verified; no listings or accounts are modified otherwise.
-2. In GitHub, replace only `public/index.html` and `api/router.js` with these two files. Commit together to main. Leave `public/models.js` and `api/models.js` in place. No new environment variables are needed.
-3. Visit the website and use Add vehicle / My Garage. Enter vehicle type, year, make and model, add it, then choose Shop matching parts. A guest garage is saved in that browser; logged-in customers have a separate account-synced garage (guest vehicles are not automatically imported). Multiple vehicles are supported, up to 15.
-4. In Owner dashboard, edit your test product. Under Garage compatibility select Specific vehicles and enter the confirmed make, model, type and inclusive year range. You can add multiple rules. Universal parts may be explicitly marked Universal. Existing fitment notes remain visible and Not verified listings never count as confirmed matches. Customers can switch off matching-only to browse every part.
+## Install the dropdown update
+Replace `public/index.html` and add `public/vehicle-catalog.json` in your existing GitHub repository. Commit both together. Keep your existing API, Supabase garage migration, model viewer, logo and other files. No new SQL or API keys are needed.
 
-This is a manually entered make/model system with common-brand suggestions, not an exhaustive OEM year/make/model catalog. Matching is exact after removing punctuation and case for make and model, plus type and year range.
+## Enable automatic updates
+Add the following files at these exact repository paths:
+- `scripts/refresh_vehicle_catalog.py`
+- `catalog/supplemental-models.json`
+- `.github/workflows/refresh-vehicle-catalog.yml`
 
-Validation: syntax checks and simulated API tests of account isolation, authentication, origin, input and fitment validation; matching tests for exact normalized models, wrong years/types, universal and unknown. No live Supabase migration or browser deployment was performed. Built from the last delivered deletion/contrast update, preserving product pages, password reset, STAR7 and existing model script references.
+On GitHub, open Actions, enable workflows if asked, choose Refresh vehicle catalog, and click Run workflow. Settings > Actions > General must allow the workflow to write repository contents (branch protection may require an appropriate authorized process). The workflow checks the public EPA data listing weekly, downloads the latest off-road certification workbook, rebuilds the JSON catalog and commits only if data changed. GitHub schedules run on the default branch. The existing catalog is retained if source retrieval or validation fails; a failed Action should be reviewed, not ignored.
+
+Vercel's Git integration should deploy the changed catalog. If a bot-authored commit does not trigger Vercel, create a production deploy hook in Vercel Settings > Git > Deploy Hooks for your main/default branch, then save the hook URL as a private GitHub Actions repository secret named `VERCEL_DEPLOY_HOOK`. Never put the hook URL in source code. The workflow calls that hook only when data changes. No paid data subscription is required.
+
+## Test
+Choose ATV / Quad > 2007 > Suzuki > LT-R450. Choose 1988 > Yamaha > Banshee 350 (YFZ350), or 1988 > Suzuki > LT250R. Choose Dirt bike > 2018 > Honda > CRF450R. Select Other / Enter manually if a make or model is missing. Your existing saved vehicles remain intact.
+
+## Coverage and provenance
+The initial catalog combines the supplied modern EPA off-road workbook (2006 onward), explicitly classified off-road/ATV entries from the supplied legacy archive, and a sourced supplemental list for older/competition models (see catalog/supplemental-models.json). There are 30,085 distinct type/year/make/model combinations, with selected ATV entries from 1984 to 2027 and dirt bike entries from 1974 to 2027. Earlier parts of the supplied EPA archive are highway motorcycle reports and intentionally were not relabeled as dirt bikes. Mixed ATV/UTV certification families are excluded to avoid presenting side-by-sides as quads. EPA certification listings do not guarantee retail model availability, and older/race-model coverage is incomplete. Recurring EPA refreshes add newly certified machines when EPA publishes its updates; new competition-only models absent from EPA require an additional authorized OEM/provider feed or a sourced supplemental entry. Models, model codes and manufacturer names not recognized by the lookup are always accepted through manual entry. Make/model data is separate from confirmed part fitment data, and there is no OEM parts catalog integration in this update.
+
+To add a verified manually researched older or competition model without changing code, append a record to `catalog/supplemental-models.json` with `type`, `make`, `model`, inclusive `first` and `last` model years, and `source` URL, then Run workflow. Don't use speculative future model years.
+
+Dataset source: https://www.epa.gov/compliance-and-fuel-economy-data/annual-certification-data-vehicles-engines-and-equipment
+
+Validation: generated catalog verified deterministically; simulated dropdown type/year/make behavior, historical models, no catalog fallback, and common aliases passed. JavaScript syntax checked. The actual GitHub Actions download, Vercel deployment and browser rendering require testing on your repository. The local catalog was generated directly from the supplied files; no live refresh was executed here.
