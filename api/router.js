@@ -88,6 +88,21 @@ export default async function handler(req,res){
  if(photo&&!photo.startsWith(url.replace(/\/$/,'')+'/storage/v1/object/public/parts/'))throw fail(400,'Invalid photo URL.');
  checked(await db.from('products').upsert({id,title,category,condition,fitment,description,cents,stock,status,photo:photo||null}));return res.json({id});
  }
+ if(route==='admin/products/delete'&&method==='POST'){
+ needOwner();const id=clean(body(req).id,64);
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))throw fail(400,'Invalid listing.');
+ const modelResult=await db.from('product_models').select('object_path').eq('product_id',id).maybeSingle();
+ // Model feature is optional; missing table is safe because there is no attachment to cascade.
+ if(modelResult.error&&!['42P01','PGRST205'].includes(modelResult.error.code))throw Error(modelResult.error.message);
+ const model=modelResult.error?null:modelResult.data;
+ // The model table has ON DELETE CASCADE. Keep purchase/service request snapshots intact.
+ const deleted=checked(await db.from('products').delete().eq('id',id).select('id').maybeSingle());
+ if(!deleted)throw fail(404,'Listing no longer exists.');
+ let warning;
+ if(model?.object_path){try{const result=await db.storage.from('product-models').remove([model.object_path]);if(result.error)throw Error(result.error.message)}catch(e){console.warn('Deleted listing model cleanup failed:',e.message);warning='The old STL file could not be removed from storage.'}}
+ // Do not remove photo objects: other listings or historical material may use them.
+ return res.json({ok:true,...(warning?{warning}:{})});
+ }
  if(route==='requests'&&method==='POST'){
  const x=body(req),kind=clean(x.kind),name=clean(x.name,100),email=clean(x.email,200),phone=clean(x.phone,60),details=clean(x.details,3000);
  if(!name||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!['purchase','service'].includes(kind))throw fail(400,'Provide a name and valid email.');
