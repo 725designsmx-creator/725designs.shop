@@ -4,14 +4,14 @@ const cats=['Engine','Transmission & Drivetrain','Suspension','Brakes','Electric
 const clean=(v,max=500)=>String(v??'').trim().slice(0,max);
 const statuses=['new','contacted','completed','cancelled'];
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(v=>v.trim().split(/=(.*)/s).slice(0,2)).filter(v=>v.length===2));
-const cookie=(token,maxAge)=>'725_owner='+encodeURIComponent(token)+'; Max-Age='+maxAge+'; Path=/; HttpOnly; Secure; SameSite=Strict';
+const cookie=(token,maxAge)=>'725_session='+encodeURIComponent(token)+'; Max-Age='+maxAge+'; Path=/; HttpOnly; Secure; SameSite=Strict';
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const checked=result=>{if(result.error)throw Error(result.error.message);return result.data};
 function body(req){return typeof req.body==='string'?JSON.parse(req.body):req.body||{}}
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  try {
- const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:publicKey,SUPABASE_SERVICE_ROLE_KEY:secret,OWNER_EMAIL:ownerEmail}=process.env;
+ const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:publicKey,SUPABASE_SERVICE_ROLE_KEY:secret,OWNER_EMAIL:ownerEmail,OWNER_USER_ID:ownerId}=process.env;
  if(!url||!publicKey||!secret||!ownerEmail)throw fail(503,'Store configuration is incomplete.');
  const opts={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}};
  const db=createClient(url,secret,opts),auth=createClient(url,publicKey,opts);
@@ -20,17 +20,30 @@ export default async function handler(req,res){
  const method=req.method;
  const origin=req.headers.origin;
  if(method!=='GET'&&origin&&new URL(origin).host!==req.headers.host)throw fail(403,'Invalid origin.');
- const token=cookies(req)['725_owner'];let owner=false;
- if(token){try{const {data:{user}}=await auth.auth.getUser(decodeURIComponent(token));owner=!!user&&user.email?.toLowerCase()===ownerEmail.toLowerCase()}catch{}}
+ const isOwner=u=>!!u&&!!ownerId&&u.id===ownerId&&u.email?.toLowerCase()===ownerEmail.toLowerCase()&&!!u.email_confirmed_at;
+ const token=cookies(req)['725_session'];let user=null;
+ if(token){try{const {data:{user:verified},error}=await auth.auth.getUser(decodeURIComponent(token));if(!error&&verified?.email_confirmed_at)user=verified}catch{}}
+ const owner=isOwner(user);
+ const account=u=>({signedIn:!!u,owner:isOwner(u),email:u?.email||null});
  const needOwner=()=>{if(!owner)throw fail(403,'Owner login required.')};
- if(route==='me'&&method==='GET')return res.json({owner});
- if(route==='owner/login'&&method==='POST'){
- const x=body(req);if(clean(x.email).toLowerCase()!==ownerEmail.toLowerCase())throw fail(401,'Invalid email or password.');
- const {data,error}=await auth.auth.signInWithPassword({email:clean(x.email),password:String(x.password||'')});
- if(error||!data.session)throw fail(401,'Invalid email or password.');
- res.setHeader('Set-Cookie',cookie(data.session.access_token,data.session.expires_in));return res.json({owner:true});
+ if(route==='me'&&method==='GET')return res.json(account(user));
+ if(route==='account/signup'&&method==='POST'){
+ const x=body(req),email=clean(x.email,254).toLowerCase(),password=String(x.password||'');
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>128)throw fail(400,'Enter a valid email and a password of 8–128 characters.');
+ if(email===ownerEmail.toLowerCase())return res.json({ok:true});
+ const {error}=await auth.auth.signUp({email,password});
+ if(error){if(error.status===429)throw fail(429,'Too many requests. Please wait and try again.');if(error.code==='signup_disabled')throw fail(400,'Account creation is temporarily unavailable.');if(!['user_already_exists','email_exists'].includes(error.code))throw fail(400,'Unable to create an account. Check your email and password and try again.');}
+ return res.json({ok:true});
  }
- if(route==='owner/logout'&&method==='POST'){res.setHeader('Set-Cookie',cookie('',0));return res.json({ok:true})}
+ if((route==='account/login'||route==='owner/login')&&method==='POST'){
+ const x=body(req),email=clean(x.email,254),password=String(x.password||'');
+ if(!email||!password||password.length>128)throw fail(400,'Enter your email and password.');
+ const {data,error}=await auth.auth.signInWithPassword({email,password});
+ if(error||!data.session||!data.user?.email_confirmed_at)throw fail(401,'Invalid email or password, or email not confirmed.');
+ if(route==='owner/login'&&!isOwner(data.user))throw fail(403,'Owner access is not available for this account.');
+ res.setHeader('Set-Cookie',cookie(data.session.access_token,data.session.expires_in));return res.json(account(data.user));
+ }
+ if((route==='account/logout'||route==='owner/logout')&&method==='POST'){res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict']);return res.json({ok:true})}
  if(route==='products'&&method==='GET'){
  let q=db.from('products').select('*').order('created_at',{ascending:false});
  if(!(owner&&req.query.admin))q=q.eq('status','active').gt('stock',0);
