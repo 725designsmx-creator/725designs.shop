@@ -176,7 +176,7 @@ if(adminInventory&&form){
   });
   function sync(){const id=select.value,has=attached.has(id);select.disabled=file.disabled=busy;upload.disabled=busy||!id||!pendingFile;view.disabled=remove.disabled=busy||!has;}
   function selected(){pendingFile=null;file.value='';clearPreview();message(status,attached.has(select.value)?'Attached: '+attached.get(select.value):select.value?'No model attached.':'Select a saved listing.');sync();}
-  async function load(){const keep=select.value;try{const r=await modelAPI('?admin=1');inventory=r.products;attached=new Map(r.models.map(m=>[m.product_id,m.filename]));select.replaceChildren(el('option',{value:'',textContent:'Choose a saved part…'}),...inventory.map(p=>el('option',{value:p.id,textContent:p.title+' · '+p.category+(attached.has(p.id)?' · 3D attached':'')})));if(inventory.some(p=>p.id===keep))select.value=keep;sync();}catch(e){message(status,e.message,true);}}
+  async function load(){const keep=select.value;try{const r=await modelAPI('?admin=1');inventory=r.products;attached=new Map(r.models.map(m=>[m.product_id,m.filename]));select.replaceChildren(el('option',{value:'',textContent:'Choose a saved part…'}),...inventory.map(p=>el('option',{value:p.id,textContent:p.title+' · '+p.category+(attached.has(p.id)?' · 3D attached':'')})));if(inventory.some(p=>p.id===keep))select.value=keep;else if(keep)selected();sync();}catch(e){message(status,e.message,true);}}
   file.onchange=async()=>{
     clearPreview();pendingFile=null;sync();const f=file.files[0];if(!f)return;const run=version;
     try{if(!/\.stl$/i.test(f.name)||f.size>MAX)throw Error('Choose an STL file up to 20 MB.');const verts=parseSTL(await f.arrayBuffer());if(run!==version)return;previewCleanup=viewer(preview,verts);pendingFile=f;message(status,'Preview loaded. Save model to attach it to the selected listing.');}
@@ -192,6 +192,7 @@ if(adminInventory&&form){
   const originalEdit=window.editProduct;
   if(typeof originalEdit==='function')window.editProduct=function(id){originalEdit.call(this,id);if(inventory.some(p=>p.id===id)){select.value=id;selected();}};
   const adminPage=document.querySelector('#admin');new MutationObserver(()=>{if(adminPage.hidden){clearPreview();pendingFile=null;file.value='';select.replaceChildren();inventory=[];attached.clear();sync();}else load();}).observe(adminPage,{attributes:true,attributeFilter:['hidden']});
+  document.addEventListener('725:product-deleted',e=>{if(select.value===e.detail.id){select.value='';selected()}refreshIDs()});
   if(!adminPage.hidden)load();sync();
 }
 })();
