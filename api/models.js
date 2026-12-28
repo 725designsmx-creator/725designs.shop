@@ -23,9 +23,9 @@ export default async function handler(req,res){
     if(req.method==='GET'){
       if(req.query.id){
         const id=String(req.query.id);if(!uuid.test(id))throw fail(400,'Invalid listing.');
-        let query=db.from('products').select('id').eq('id',id);
-        if(!isAdmin)query=query.eq('status','active').gt('stock',0);
-        if(!check(await query.maybeSingle()))throw fail(404,'Model not available.');
+        let query=db.from('products').select('id,status,stock,fulfillment_type,order_limit').eq('id',id);
+        const product=check(await query.maybeSingle());
+        if(!product||!isAdmin&&(product.status!=='active'||!(product.fulfillment_type==='special_order'?product.order_limit>0:product.stock>0)))throw fail(404,'Model not available.');
         const model=check(await db.from('product_models').select('object_path,filename').eq('product_id',id).maybeSingle());
         if(!model)throw fail(404,'Model not available.');
         const signed=check(await bucket.createSignedUrl(model.object_path,300));
@@ -36,8 +36,8 @@ export default async function handler(req,res){
         const models=check(await db.from('product_models').select('product_id,filename'));
         return res.json({products,models});
       }
-      const models=check(await db.from('product_models').select('product_id,products!inner(status,stock)').eq('products.status','active').gt('products.stock',0));
-      return res.json({ids:models.map(m=>m.product_id)});
+      const models=check(await db.from('product_models').select('product_id,products!inner(status,stock,fulfillment_type,order_limit)').eq('products.status','active'));
+      return res.json({ids:models.filter(m=>m.products&&(m.products.fulfillment_type==='special_order'?m.products.order_limit>0:m.products.stock>0)).map(m=>m.product_id)});
     }
     if(req.method!=='POST')throw fail(405,'Method not allowed.');
     if(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)throw fail(403,'Invalid origin.');
