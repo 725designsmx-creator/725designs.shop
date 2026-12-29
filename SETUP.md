@@ -1,29 +1,24 @@
-# 725 Designs — eBay new-parts live preview
+# 725 Designs — new parts price comparison
 
-This additive update connects your existing Vercel eBay production credentials to the Inventory agent. It is intentionally read-only for eBay: the new tab searches eBay Browse, checks up to eight item details, and runs existing manufacturer, part-category and markup rules. It does not save eBay results, copy seller photographs or descriptions, create products, place orders, alter prices, or schedule searches. Existing manual authorized non-eBay feeds are unchanged.
+Install over the previous eBay new-parts update. The replacement files are:
+- api/inventory-agent.js
+- lib/ebay-browse.mjs
+- public/ebay-inventory.js
+- public/index.html (complete replacement from the last supplied index; eBay script is already included)
 
-## Install
-Prerequisite: the inventory-monitor and supplier-management updates are already installed (including their SQL migrations). The previous eBay notification webhook continues unchanged.
+Commit all four files and wait for Production to deploy. No additional SQL, secrets or packages. Do not upload the validation folder. The previous supplier-management, notification, and inventory-monitor code and credentials remain installed.
 
-1. In GitHub, replace **api/inventory-agent.js** and **lib/supplier-rules.mjs**.
-2. Add **lib/ebay-browse.mjs** and **public/ebay-inventory.js**. These are the only four deployable files in this update.
-3. Edit the existing **public/index.html** in GitHub. Insert exactly one line immediately above the final closing body tag:
-   <script src="/ebay-inventory.js"></script>
-   Alternatively, in a local repo, copy apply-ebay-ui.mjs and run node apply-ebay-ui.mjs public/index.html. Do not replace your existing HTML or unrelated files.
-4. Commit and wait for the Production deployment. No new SQL, environment variables, dependencies or configuration changes are required.
-5. Sign into 725designs.shop as owner, then go to Owner Dashboard → Inventory agent → eBay — new parts only. Select Honda, model CRF450R, cylinder head, and click Search new parts.
+## First scan
+Owner Dashboard → Inventory Agent → eBay — new parts sourcing → Honda → CRF450R → cylinder head → Compare new-part prices. Optionally enter an exact OEM or manufacturer part number; each qualifying listing with a reported number has a Compare this part number button.
 
-## What the scan checks
-- Only condition ID 1000 (New as represented by eBay); no auctions, used, open-box, refurbished or remanufactured items. Seller-reported condition is not a guarantee.
-- US marketplace and US item location, fixed-price listings, USD item details, approved vehicle makes and trusted manufacturers, existing min/max cost and markup rules.
-- The search fetches the first 20 records and checks up to 8 unique non-variation listings; it is a bounded first-page preview, never a complete inventory snapshot.
-- Item details must reconfirm listing identity, new condition, fixed-price purchase, part type, brand, price and estimated available quantity. If quantity is absent, the candidate is rejected rather than fabricated. Quantity is an eBay estimate, not guaranteed.
-- Exact fitment is not inferred. Ambiguous titles/accessory listings are intentionally rejected, which can exclude legitimate kits. Inbound shipping is provisional until verified for your shop address; unknown shipping remains unknown. The initial price estimate uses existing markup tiers, not final shipping/tax/fee/profit calculations.
-- Listings are displayed for private internal review only. The original eBay listing link is shown on matches. The existing eBay source cannot be staged through the manual feed endpoint in this version.
-- Credentials are server-side and short-lived access tokens are cached/renewed automatically. The client never receives credentials, seller identifiers, photos, seller descriptions or raw API payloads.
+## Comparison behavior
+- Three read-only Browse searches, ascending price, descending price and best match. Fetch up to 50 summaries per order; inspect up to eight unique details per order (24 total). This is a bounded sample, not a guarantee of the cheapest/most expensive listing on all of eBay.
+- Factory-new as reported by condition ID 1000; fixed-price only; US item location; no used, refurbished, auction, variations or unknown brands/quantities. Existing configured min/max supplier cost limits still apply.
+- Broad lowest delivered cost and highest item price among qualifying results are shown as context only. They may be different parts.
+- Comparisons require matching manufacturer, reported part number, model evidence when provided, and title-derived bundle category (bare, loaded, kit, unspecified). Verify that a listing's reported number is a genuine OEM number when OEM is claimed, the model year fits, the assembly contents match, the shipping quote applies to your address, and the supplier can fulfill. If an exact matching pair is not found, narrow by part number. No across-part price targeting. Missing shipping excludes a comparable offer. Estimated stock and shipping are not guarantees.
+- Cheapest supplier is ranked by delivered cost (item + known inbound shipping). Highest distinct competitor is ranked by item price only — store shipping is estimated separately. Suggested selling price equals that competitor's item price. The raw price spread is selling price minus cheapest delivered cost. Estimated contribution also subtracts configured fee percentage and extra cost; actual tax, outbound shipping, returns, other costs and actual fees can change it. Profit floors are displayed, not a promise of profit.
+- Each comparison has an explicit manual review checkbox and a session-only selection button. No sale, purchase, publication, product photo upload or database write occurs. The existing eBay staging guard remains in place.
+- Only internal live listing identifiers/links, listing titles, price, reported part number and other minimal factual fields are displayed. No seller images, seller descriptions or seller account identifiers are copied; use your own photo for each part number and write your own independent product content in the existing product editor when approved. No seller content is persisted.
+- Before enabling the durable review queue, confirm eBay approval for the proposed resale/pass-through data use and implement deletion processing for the retained fields. Technical OAuth and Browse success alone are not approval.
 
-## Before enabling persistence
-Verify the eBay test notification and approval for your specific resale/data-use business model, not just technical Browse access. New condition does not remove data rights requirements. Implement reliable deletion processing before enabling persistence; this update explicitly blocks eBay staging. We can then add approved sourcing, monitoring, and independent descriptions/photos to the review queue. For affiliate-only sourcing, use the permitted referral workflow instead of advertising supplier inventory as owned stock.
-
-## Tests
-Run the tests in validation from the archive: node validation/tests/ebay-tests.mjs etc. All tests use mocks or fixtures, not actual eBay credentials/Supabase. The live owner-dashboard scan needs verification after deployment. The actual production website is not edited by this package.
+Validation: run node validation/tests/comparison-tests.mjs and the other validation tests. All are deterministic/mock tests, not a new production deployment. The full index is based on the last saved replacement; independently made GitHub edits are not included.

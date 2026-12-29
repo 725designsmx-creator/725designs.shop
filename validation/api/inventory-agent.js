@@ -68,7 +68,7 @@ export default async function handler(req,res){
  }
  if(req.method!=='POST')throw fail(405,'Method not allowed.');
  const x=body(req);
- if(action==='ebay_preview'){return res.json(await previewEbay(x,await getRules(db)));}
+ if(action==='ebay_preview'){return res.json(await previewEbay(x,await getRules(db),await getMonitorRules(db)));}
  if(action==='settings'){let rules;try{rules=validateSettings(x.rules)}catch(e){throw fail(400,e.message)}check(await db.from('inventory_agent_settings').upsert({id:1,rules,updated_at:new Date().toISOString()}));return res.json({rules})}
  if(action==='preview'||action==='stage'){
   if(JSON.stringify(x).length>2000000)throw fail(400,'Use a feed under 2 MB.');
