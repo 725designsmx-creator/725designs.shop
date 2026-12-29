@@ -168,8 +168,8 @@ export default async function handler(req,res){
  return res.json({results,preview:owner&&!authorized});
  }
  if(route==='admin/photo'&&method==='POST'){
- needOwner();const x=body(req);const mime=clean(x.mime),ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[mime];
- if(!ext||typeof x.base64!=='string'||x.base64.length>5100000)throw fail(400,'Choose a JPG, PNG or WebP under 3.7 MB.');
+ needOwner();const x=body(req);const mime=clean(x.mime),ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif'}[mime];
+ if(!ext||typeof x.base64!=='string'||x.base64.length>5100000)throw fail(400,'Choose a JPG, PNG, WebP or AVIF under 3.7 MB.');
  const bytes=Buffer.from(x.base64,'base64');if(bytes.length>3700000||!bytes.length)throw fail(400,'Invalid photo size.');
  const key=randomUUID()+'.'+ext;checked(await db.storage.from('parts').upload(key,bytes,{contentType:mime,upsert:false}));
  const {data}=db.storage.from('parts').getPublicUrl(key);return res.json({photo:data.publicUrl});
