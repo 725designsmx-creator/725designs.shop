@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto';
+export const config={api:{bodyParser:false}};
 import {previewEbay,listingIdFromUrl} from '../lib/ebay-browse.mjs';
 import {referenceEta,shippingAddress,rateAllowed} from '../lib/delivery.mjs';
 const cats=['Engine','Transmission & Drivetrain','Suspension','Brakes','Electrical','Exhaust & Intake','Chassis & Body','Wheels & Tires','Custom Parts','Other'];
@@ -87,6 +88,7 @@ function publicListing(p){const {fulfillment_type,order_limit,stock,...rest}=p;r
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');
  try {
+ const chunks=[];let size=0;for await(const chunk of req){const b=Buffer.from(chunk);size+=b.length;if(size>6000000)throw fail(413,'Request too large.');chunks.push(b)}const raw=Buffer.concat(chunks);if(raw.length&&String(req.query.route)!=='checkout/webhook'){try{req.body=JSON.parse(raw.toString())}catch{throw fail(400,'Invalid JSON.')}}
  const {SUPABASE_URL:url,SUPABASE_PUBLISHABLE_KEY:publicKey,SUPABASE_SERVICE_ROLE_KEY:secret,OWNER_EMAIL:ownerEmail,OWNER_USER_ID:ownerId}=process.env;
  if(!url||!publicKey||!secret||!ownerEmail)throw fail(503,'Store configuration is incomplete.');
  const opts={auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}};
@@ -102,6 +104,22 @@ export default async function handler(req,res){
  const owner=isOwner(user);
  const account=u=>({signedIn:!!u,owner:isOwner(u),email:u?.email||null});
  const needOwner=()=>{if(!owner)throw fail(403,'Owner login required.')};
+ if(route==='checkout/session'&&method==='POST'){
+ const key=process.env.STRIPE_SECRET_KEY;if(!key?.startsWith('sk_test_'))throw fail(503,'Sandbox checkout is not configured.');
+ const shipping=process.env.CHECKOUT_TEST_SHIPPING_CENTS;if(!/^\d+$/.test(shipping||'')||Number(shipping)>100000)throw fail(503,'Configure the sandbox shipping rate first.');
+ const x=body(req),email=clean(x.email,254);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!Array.isArray(x.items)||!x.items.length||x.items.length>30)throw fail(400,'Enter a valid email and cart.');
+ const counts=new Map();for(const i of x.items){if(!uuidRx.test(i.id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>100)throw fail(400,'Invalid cart item.');counts.set(i.id,(counts.get(i.id)||0)+i.quantity)}
+ const f=new URLSearchParams({mode:'payment',customer_email:email,success_url:'https://www.725designs.shop/?checkout=success#cart',cancel_url:'https://www.725designs.shop/#cart','automatic_tax[enabled]':'true','shipping_address_collection[allowed_countries][0]':'US','metadata[order_id]':randomUUID(),'shipping_options[0][shipping_rate_data][type]':'fixed_amount','shipping_options[0][shipping_rate_data][display_name]':'Sandbox standard shipping','shipping_options[0][shipping_rate_data][fixed_amount][amount]':shipping,'shipping_options[0][shipping_rate_data][fixed_amount][currency]':'usd'});
+ let n=0;for(const [id,quantity] of counts){const p=checked(await db.from('products').select(publicProductFields).eq('id',id).maybeSingle());if(!p||p.status!=='active'||quantity>productLimit(p)||p.cents<1)throw fail(409,'Part unavailable or quantity exceeds limit.');if(p.condition==='Used'&&!x.asIs)throw fail(400,'Accept used part terms.');const k='line_items['+n+++']';f.set(k+'[quantity]',quantity);f.set(k+'[price_data][currency]','usd');f.set(k+'[price_data][unit_amount]',p.cents);f.set(k+'[price_data][tax_behavior]','exclusive');f.set(k+'[price_data][product_data][name]',p.title);f.set(k+'[price_data][product_data][tax_code]','txcd_99999999');f.set(k+'[price_data][product_data][metadata][part_id]',id);}
+ const result=await fetch('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/x-www-form-urlencoded'},body:f});const s=await result.json();if(!result.ok){console.error('Stripe checkout',s.error?.code,s.error?.message);throw fail(502,'Stripe checkout could not start. Check Stripe logs.');}return res.json({url:s.url});
+ }
+ if(route==='checkout/webhook'&&method==='POST'){
+ const key=process.env.STRIPE_SECRET_KEY,secret=process.env.STRIPE_WEBHOOK_SECRET;if(!key?.startsWith('sk_test_')||!secret)throw fail(503,'Sandbox webhook not configured.');
+ const parts=String(req.headers['stripe-signature']||'').split(',').map(s=>s.split('=')),t=parts.find(p=>p[0]==='t')?.[1];if(!/^\d+$/.test(t||'')||Math.abs(Date.now()/1000-Number(t))>300)throw fail(400,'Invalid webhook timestamp.');const expected=createHmac('sha256',secret).update(t+'.').update(raw).digest();if(!parts.some(([k,v])=>k==='v1'&&/^[a-f0-9]{64}$/i.test(v)&&timingSafeEqual(expected,Buffer.from(v,'hex'))))throw fail(400,'Invalid webhook signature.');
+ const event=JSON.parse(raw.toString());if(event.livemode||!['checkout.session.completed','checkout.session.async_payment_succeeded'].includes(event.type))return res.json({ok:true});const s=event.data.object;if(s.payment_status!=='paid')return res.json({ok:true});const id=s.metadata?.order_id;if(!uuidRx.test(id||''))return res.json({ok:true});
+ const response=await fetch('https://api.stripe.com/v1/checkout/sessions/'+encodeURIComponent(s.id)+'/line_items?limit=100&expand%5B%5D=data.price.product',{headers:{Authorization:'Bearer '+key}});if(!response.ok)throw fail(502,'Stripe line items unavailable.');const lines=await response.json();const items=[];for(const l of lines.data){const pid=l.price.product.metadata.part_id;const p=checked(await db.from('products').select(publicProductFields).eq('id',pid).maybeSingle());const src=(await fetchSources(db,[pid]))[0];items.push({id:pid,title:l.description,cents:l.price.unit_amount,quantity:l.quantity,condition:p?.condition||'',fulfillment_type:p?.fulfillment_type||'in_stock',part_number:p?.part_number||'',source_at_request:src?.supplier_url||''});}
+ const customer=s.customer_details||{},shipping=s.collected_information?.shipping_details||s.shipping_details||{},a=shipping.address||customer.address||{};const result=await db.from('requests').insert({id,kind:'purchase',name:shipping.name||customer.name||'Sandbox customer',email:customer.email||s.customer_email||'',phone:customer.phone||'',details:'SANDBOX PAID — DO NOT FULFILL. Stripe session '+s.id+'; shipping cents '+(s.total_details?.amount_shipping||0)+'; total paid cents '+s.amount_total,items,total:s.amount_subtotal,shipping_state:a.state||'',shipping_zip:a.postal_code||'',estimated_tax_cents:s.total_details?.amount_tax||0,shipping_address:{address1:a.line1||'',address2:a.line2||'',city:a.city||'',state:a.state||'',zip:a.postal_code||'',country:a.country||'US',method:'ship'}});if(result.error&&result.error.code!=='23505')throw Error(result.error.message);return res.json({ok:true});
+ }
  if(route==='me'&&method==='GET')return res.json(account(user));
  if(route==='account/garage'&&(method==='GET'||method==='POST')){
  if(!user)throw fail(401,'Sign in to access your account garage.');
