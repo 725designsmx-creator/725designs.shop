@@ -9,6 +9,20 @@ const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(v=
 const cookie=(token,maxAge)=>'725_session='+encodeURIComponent(token)+'; Max-Age='+maxAge+'; Path=/; HttpOnly; Secure; SameSite=Strict';
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const checked=result=>{if(result.error)throw Error(result.error.message);return result.data};
+function productDetailText(value,max,label){
+ if(typeof value!=='string'||value.length>max)throw fail(400,label+' must be text of up to '+max+' characters.');
+ return value.trim();
+}
+function validateSpecifications(value){
+ if(!Array.isArray(value)||value.length>30)throw fail(400,'Enter up to 30 product specifications.');
+ const seen=new Set();
+ return value.map(row=>{
+  if(!row||typeof row!=='object'||Array.isArray(row))throw fail(400,'Invalid specification.');
+  const label=productDetailText(row.label,80,'Specification name'),value=productDetailText(row.value,240,'Specification value'),key=label.toLowerCase().replace(/\s+/g,' ');
+  if(!label||!value||seen.has(key))throw fail(400,'Give each specification a unique name and a value.');
+  seen.add(key);return {label,value};
+ });
+}
 function body(req){return typeof req.body==='string'?JSON.parse(req.body):req.body||{}}
 
 const yearMin=1960,yearMax=()=>new Date().getFullYear()+1;
@@ -47,7 +61,7 @@ function publicOEMRow(r){return {id:r.id,type:r.type,year:r.year,make:r.make,mod
 
 const specialOrder=p=>p.fulfillment_type==='special_order';
 const productLimit=p=>specialOrder(p)?p.order_limit:Math.min(p.stock,100);
-const publicProductFields='id,title,category,condition,fitment,description,cents,stock,status,photo,fitment_rules,created_at,fulfillment_type,order_limit,lead_time,part_number,shipping_type,shipping_eta';
+const publicProductFields='id,title,category,condition,fitment,description,cents,stock,status,photo,fitment_rules,created_at,fulfillment_type,order_limit,lead_time,part_number,shipping_type,shipping_eta,specifications,detailed_description,technical_advice';
 const sourceFields='product_id,supplier_name,supplier_url,supplier_cost_cents,inbound_shipping_cents,sourcing_notes,pricing_mode,markup_percent,backup_suppliers';
 async function fetchSources(db,ids){const result=[];for(let i=0;i<ids.length;i+=100)result.push(...checked(await db.from('product_sources').select(sourceFields).in('product_id',ids.slice(i,i+100))));return result}
 function sourceCost(v,label){if(v===null||v===undefined||v==='')return null;if(!Number.isSafeInteger(v)||v<0||v>100000000)throw fail(400,'Enter a valid '+label+'.');return v}
@@ -186,7 +200,10 @@ export default async function handler(req,res){
  const shipping_type=clean(x.shipping_type,80),shipping_eta=clean(x.shipping_eta,160);
  const payload={id,title,category,condition,fitment,description,cents:sellingCents,stock,status,photo:photo||null,fulfillment_type,order_limit,lead_time,part_number,shipping_type,shipping_eta};
  if(Object.hasOwn(x,'fitment_rules'))payload.fitment_rules=validateFitment(x.fitment_rules);
- checked(await db.rpc('save_725_product_listing',{product_data:payload,source_data:source}));return res.json({id});
+ if(Object.hasOwn(x,'specifications'))payload.specifications=validateSpecifications(x.specifications);
+ if(Object.hasOwn(x,'detailed_description'))payload.detailed_description=productDetailText(x.detailed_description,12000,'Detailed description');
+ if(Object.hasOwn(x,'technical_advice'))payload.technical_advice=productDetailText(x.technical_advice,12000,'Technical advice');
+ checked(await db.rpc('save_725_product_details',{product_data:payload,source_data:source}));return res.json({id});
  }
  if(route==='admin/products/delete'&&method==='POST'){
  needOwner();const id=clean(body(req).id,64);
