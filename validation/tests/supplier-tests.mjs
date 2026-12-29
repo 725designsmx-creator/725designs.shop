@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {validateSupplier,supplierGate,applySupplierProfile,connectionLabel} from '../lib/supplier-rules.mjs';
+const p=validateSupplier({source_key:'factory43',name:'Factory 43',website:'https://supplier.test',commercial_mode:'resale',connector:'manual_json',approval_status:'approved',catalog_rights:true,shipping_policy:'per_listing',contact:'',notes:''});
+assert.equal(supplierGate(p),null);assert.ok(supplierGate(null));assert.ok(supplierGate({...p,approval_status:'pending'}));assert.ok(supplierGate({...p,approval_status:'paused'}));assert.ok(supplierGate({...p,catalog_rights:false}));assert.ok(supplierGate({...p,commercial_mode:'affiliate'}));assert.ok(supplierGate({...p,connector:'none'}));assert.ok(supplierGate(p,{configured:true}));assert.equal(supplierGate({...p,connector:'authorized_feed'},{configured:true}),null);
+assert.throws(()=>validateSupplier({...p,website:'javascript:alert(1)'}));assert.throws(()=>validateSupplier({...p,website:'https://a:b@supplier.test'}));assert.throws(()=>validateSupplier({...p,source_key:'BAD key'}));assert.throws(()=>validateSupplier({...p,connector:'ebay_api'}));
+const feed={source_key:'factory43',source_name:'incorrect name',items:[{external_id:'a'},{external_id:'b',shipping_origin:'supplier'},{external_id:'c',shipping_origin:'shop'}]};
+const origins=(policy)=>applySupplierProfile(feed,{...p,shipping_policy:policy}).items.map(i=>i.shipping_origin);
+assert.deepEqual(origins('per_listing'),['shop','supplier','shop']);assert.deepEqual(origins('supplier_direct'),['supplier','supplier','shop']);assert.deepEqual(origins('shop_only'),['shop','shop','shop']);
+assert.equal(applySupplierProfile(feed,p).source_name,p.name);assert.equal(feed.items[0].shipping_origin,undefined);
+assert.match(connectionLabel({...p,connector:'ebay_api'},{}),/not configured/);assert.match(connectionLabel({...p,connector:'authorized_feed'},{INVENTORY_FEED_AUTHORIZED:'true',INVENTORY_FEED_URL:'https://supplier.test',INVENTORY_FEED_SOURCE_KEY:'factory43'}),/not verified/);
+console.log('PASS: supplier permissions, approval, affiliate exclusion, connection labels, validation and per-listing fulfillment.');

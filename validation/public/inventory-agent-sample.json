@@ -1,0 +1,19 @@
+{
+ "source_key":"725-test",
+ "source_name":"DEMO — supplied example and fictional test items",
+ "demo":true,
+ "items":[
+  {"external_id":"test-001","title":"Vertex High Comp Forged Piston Kit 23553B (user screenshot example)","vehicle_make":"Suzuki","part_brand":"Vertex","part_type":"piston kit","condition":"new","cost":228.77,"inbound_shipping":null,"quantity":2,"supplier_url":"https://example.invalid/test-001","vehicle_type":"ATV","model":"LT-R450","year_from":2006,"year_to":2012,"part_number":"23553B"},
+  {"external_id":"test-002","title":"Synthetic Honda KYB front fork assembly","vehicle_make":"Honda","part_brand":"KYB","part_type":"fork assembly","condition":"used","cost":450,"inbound_shipping":30,"quantity":1,"supplier_url":"https://example.invalid/test-002"},
+  {"external_id":"test-003","title":"Synthetic Yamaha OEM crankshaft","vehicle_make":"Yamaha","part_brand":"Yamaha","part_type":"crankshaft","condition":"new","cost":320,"inbound_shipping":20,"quantity":3,"supplier_url":"https://example.invalid/test-003"},
+  {"external_id":"test-004","title":"Synthetic KTM WP rear shock","vehicle_make":"KTM","part_brand":"WP","part_type":"rear shock","condition":"used","cost":600,"inbound_shipping":45,"quantity":1,"supplier_url":"https://example.invalid/test-004"},
+  {"external_id":"test-005","title":"Synthetic Kawasaki Showa fork pair","vehicle_make":"Kawasaki","part_brand":"Showa","part_type":"fork pair","condition":"used","cost":780,"inbound_shipping":55,"quantity":1,"supplier_url":"https://example.invalid/test-005"},
+  {"external_id":"test-006","title":"Synthetic Husqvarna OEM cylinder head","vehicle_make":"Husky","part_brand":"Husqvarna","part_type":"cylinder head","condition":"new","cost":240,"inbound_shipping":10,"quantity":1,"supplier_url":"https://example.invalid/test-006"},
+  {"external_id":"test-007","title":"Synthetic unknown-brand Honda cylinder","vehicle_make":"Honda","part_brand":"Unbranded","part_type":"cylinder","condition":"new","cost":100,"quantity":2,"supplier_url":"https://example.invalid/test-007"},
+  {"external_id":"test-008","title":"Synthetic off-brand quad engine","vehicle_make":"Generic off-brand","part_brand":"Generic","part_type":"engine assembly","condition":"new","cost":350,"quantity":2,"supplier_url":"https://example.invalid/test-008"},
+  {"external_id":"test-009","title":"Synthetic Yamaha engine bolt","vehicle_make":"Yamaha","part_brand":"Yamaha","part_type":"bolt","condition":"new","cost":4,"quantity":12,"supplier_url":"https://example.invalid/test-009"},
+  {"external_id":"test-010","title":"Synthetic Honda out-of-stock cylinder","vehicle_make":"Honda","part_brand":"Honda","part_type":"cylinder","condition":"new","cost":250,"quantity":0,"supplier_url":"https://example.invalid/test-010"},
+  {"external_id":"test-011","title":"Synthetic KTM unknown-price shock","vehicle_make":"KTM","part_brand":"WP","part_type":"rear shock","condition":"used","cost":null,"quantity":1,"supplier_url":"https://example.invalid/test-011"},
+  {"external_id":"test-012","title":"Synthetic Suzuki brake pad","vehicle_make":"Suzuki","part_brand":"Suzuki","part_type":"brake pad","condition":"new","cost":60,"quantity":10,"supplier_url":"https://example.invalid/test-012"}
+ ]
+}

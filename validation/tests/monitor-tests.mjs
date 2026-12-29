@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {monitorDemo} from '../lib/monitor-demo.mjs';
+import {monitorFeed,validateMonitorSettings,monitorDefaults} from '../lib/inventory-monitor.mjs';
+import {evaluateFeed,defaults} from '../lib/inventory-rules.mjs';
+
+const d=monitorDemo(), [p,f,s,c,m]=d.rows;
+assert.equal(d.rows.length,5);
+assert.ok(p.flags.some(x=>x.code==='low_stock'));assert.ok(p.changes.some(x=>x.code==='quantity_change'));
+assert.equal(f.state,'unavailable');assert.equal(f.blocking,true);
+assert.ok(s.flags.some(x=>x.code==='profit_floor'));assert.equal(s.pricing_mode,'manual');assert.equal(s.store_price_cents,69000);assert.equal(s.estimate.profit_cents,-1570);
+assert.ok(s.estimate.recommended_cents>=Math.ceil((68500)/(1-.03-.12)/100)*100);
+assert.ok(c.changes.some(x=>x.code==='price_change'));assert.equal(m.state,'not_seen');assert.equal(m.current_observation,null);assert.notEqual(m.observation.quantity,0);
+assert.throws(()=>validateMonitorSettings({min_margin_percent:80,fee_percent:25}));
+let feed={source_key:'fixture',source_name:'Fictional',demo:true,items:[{external_id:'x',title:'Suzuki cylinder',vehicle_make:'Suzuki',part_brand:'Suzuki',part_type:'cylinder',condition:'new',cost:200,inbound_shipping:0,quantity:5,supplier_url:'https://example.invalid/x'}]};
+const original=evaluateFeed(feed).rows[0];
+const target={external_id:'x',state:'draft_created',candidate:original,product:{...original.product,id:'mock',status:'active'},source:original.source};
+const get=(data,t=target)=>monitorFeed(data,evaluateFeed(data),[t],monitorDefaults,defaults,'2026-12-28T20:00:00Z')[0];
+let r=get({...feed,items:[{...feed.items[0],quantity:0}]});assert.equal(r.state,'unavailable');assert.ok(r.blocking);
+const restock=get(feed,{...target,monitor:r});assert.ok(restock.changes.some(x=>x.code==='restocked'));assert.equal(restock.blocking,false);
+r=get({...feed,items:[{...feed.items[0],inbound_shipping:undefined}]});assert.equal(r.estimate.provisional,true);
+r=get({...feed,items:[{...feed.items[0],cost:null}]});assert.equal(r.estimate,null);assert.equal(r.blocking,true);
+r=get({...feed,items:[{...feed.items[0],supplier_url:'https://example.invalid/other'}]});assert.equal(r.state,'unverified');assert.equal(r.blocking,true);
+r=get(feed,{...target,source:{...target.source,supplier_url:'https://example.invalid/different'}});assert.equal(r.state,'source_changed');assert.equal(r.estimate,null);
+r=get({...feed,items:[feed.items[0],feed.items[0]]});assert.equal(r.state,'unverified');
+r=get({...feed,complete_snapshot:true,items:[]});assert.equal(r.state,'not_seen');assert.equal(r.blocking,true);
+r=get({...feed,items:[{...feed.items[0],external_id:'y'}]});assert.equal(r.state,'not_seen');assert.equal(r.blocking,false);
+assert.throws(()=>evaluateFeed({...feed,items:[]}));
+console.log('PASS: stock decrease, sold listing, cost changes, manual override preserved, profit calculations, missing/partial feed, identity changes, unknown shipping, restock, and duplicate protection.');

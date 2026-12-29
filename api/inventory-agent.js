@@ -3,6 +3,8 @@ import {timingSafeEqual} from 'node:crypto';
 import {evaluateFeed,validateSettings,defaults} from '../lib/inventory-rules.mjs';
 import {monitorFeed,monitorDefaults,validateMonitorSettings} from '../lib/inventory-monitor.mjs';
 import {monitorDemo} from '../lib/monitor-demo.mjs';
+import {supplierGate,applySupplierProfile,validKey} from '../lib/supplier-rules.mjs';
+import {previewEbay} from '../lib/ebay-browse.mjs';
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const check=r=>{if(r.error)throw Error(r.error.message);return r.data};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -11,8 +13,18 @@ const authHeader=(header,secret)=>{if(!secret||secret.length<24||typeof header!=
 async function getRules(db){const r=check(await db.from('inventory_agent_settings').select('rules').eq('id',1).single());return validateSettings(r?.rules||defaults)}
 function evaluate(x,rules){try{return evaluateFeed(x,rules)}catch(e){throw fail(400,e.message)}}
 async function getMonitorRules(db){const r=check(await db.from('inventory_agent_monitor_settings').select('rules').eq('id',1).single());return validateMonitorSettings(r?.rules||monitorDefaults)}
-async function stage(db,feed,rules){
- const scan=evaluate(feed,rules);if(scan.demo||scan.source_key==='725-test')throw fail(400,'Demo feeds can be previewed only.');
+async function getSupplier(db,key){return check(await db.from('supplier_profiles').select('*').eq('source_key',key).maybeSingle())}
+async function prepareFeed(db,feed,rules,stage=false,configured=false){
+ const initial=evaluate(feed,rules);
+ if(stage&&initial.source_key==='ebay')throw fail(409,'eBay is read-only until sourcing permission and deletion processing are verified.');
+ if(initial.demo||initial.source_key==='725-test'){if(stage)throw fail(400,'Demo feeds can be previewed only.');return {feed,scan:initial}}
+ const profile=await getSupplier(db,initial.source_key),block=supplierGate(profile,{configured});
+ if(stage&&block)throw fail(409,block);
+ const shaped=applySupplierProfile(feed,profile);
+ return {feed:shaped,scan:{...evaluate(shaped,rules),supplier_block:block}};
+}
+async function stage(db,feed,rules,configured=false){
+ const prepared=await prepareFeed(db,feed,rules,true,configured);feed=prepared.feed;const scan=prepared.scan;
  const now=new Date().toISOString();
  const [targets,monitorRules]=await Promise.all([db.rpc('get_725_monitor_targets',{feed_key:scan.source_key}),getMonitorRules(db)]);
  const existing=check(targets);if(existing.length>1000)throw fail(409,'This source has more than 1,000 tracked candidates. Contact the administrator before scanning.');
@@ -24,11 +36,12 @@ async function stage(db,feed,rules){
  check(await db.from('inventory_agent_runs').insert({source_key:scan.source_key,accepted:scan.accepted,rejected:scan.rejected,status:'ok',detail:n+' pending candidates staged or refreshed. '+snapshots.length+' tracked; '+alerts+' flagged. No products modified.'}));
  return {...scan,staged:n,monitored:snapshots.length,alerts};
 }
-const feedReady=env=>env.INVENTORY_FEED_AUTHORIZED==='true'&&!!env.INVENTORY_FEED_URL;
+const feedReady=env=>env.INVENTORY_FEED_AUTHORIZED==='true'&&!!env.INVENTORY_FEED_URL&&validKey(env.INVENTORY_FEED_SOURCE_KEY);
 async function scanConfiguredFeed(env,db,rules){
  if(!feedReady(env))throw fail(503,'No authorized supplier feed is configured.');
+ const sourceKey=env.INVENTORY_FEED_SOURCE_KEY;const block=supplierGate(await getSupplier(db,sourceKey),{configured:true});if(block)throw fail(409,block);
  let link;try{link=new URL(env.INVENTORY_FEED_URL);if(link.protocol!=='https:'||link.username||link.password)throw Error()}catch{throw fail(503,'Configured supplier feed must be a valid HTTPS URL.')}
- try{const res=await fetch(link,{redirect:'error',headers:{accept:'application/json',...(env.INVENTORY_FEED_TOKEN?{Authorization:'Bearer '+env.INVENTORY_FEED_TOKEN}:{})},signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error('Supplier returned HTTP '+res.status);const len=Number(res.headers.get('content-length'));if(len>2000000)throw Error('Feed exceeds 2 MB');const reader=res.body?.getReader();if(!reader)throw Error('Empty supplier feed');const chunks=[];let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>2000000){await reader.cancel();throw Error('Feed exceeds 2 MB')}chunks.push(Buffer.from(value))}const feed=JSON.parse(Buffer.concat(chunks).toString('utf8'));return await stage(db,feed,rules)}catch(err){try{await db.from('inventory_agent_runs').insert({source_key:'configured-feed',status:'error',detail:'Scan failed; no automatic publication. Check feed access, schema and logs.'})}catch{}throw fail(502,'Supplier feed scan failed. Check authorization, format and connectivity. No products were published.')}
+ try{const res=await fetch(link,{redirect:'error',headers:{accept:'application/json',...(env.INVENTORY_FEED_TOKEN?{Authorization:'Bearer '+env.INVENTORY_FEED_TOKEN}:{})},signal:AbortSignal.timeout(12000)});if(!res.ok)throw Error('Supplier returned HTTP '+res.status);const len=Number(res.headers.get('content-length'));if(len>2000000)throw Error('Feed exceeds 2 MB');const reader=res.body?.getReader();if(!reader)throw Error('Empty supplier feed');const chunks=[];let total=0;while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>2000000){await reader.cancel();throw Error('Feed exceeds 2 MB')}chunks.push(Buffer.from(value))}const feed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(String(feed.source_key||'').trim().toLowerCase()!==sourceKey)throw Error('Feed source key mismatch');return await stage(db,feed,rules,true)}catch(err){try{await db.from('inventory_agent_runs').insert({source_key:sourceKey,status:'error',detail:'Scan failed; no automatic publication. Check feed access, schema and logs.'})}catch{}throw fail(502,'Supplier feed scan failed. Check authorization, format and connectivity. No products were published.')}
 }
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');
@@ -55,11 +68,12 @@ export default async function handler(req,res){
  }
  if(req.method!=='POST')throw fail(405,'Method not allowed.');
  const x=body(req);
+ if(action==='ebay_preview'){return res.json(await previewEbay(x,await getRules(db)));}
  if(action==='settings'){let rules;try{rules=validateSettings(x.rules)}catch(e){throw fail(400,e.message)}check(await db.from('inventory_agent_settings').upsert({id:1,rules,updated_at:new Date().toISOString()}));return res.json({rules})}
  if(action==='preview'||action==='stage'){
   if(JSON.stringify(x).length>2000000)throw fail(400,'Use a feed under 2 MB.');
   if(action==='stage'&&x.rights!==true)throw fail(400,'Confirm you have rights to reuse the supplier feed.');
-  if(action==='preview')return res.json(evaluate(x.feed,await getRules(db)));
+  if(action==='preview')return res.json((await prepareFeed(db,x.feed,await getRules(db))).scan);
   return res.json(await stage(db,x.feed,await getRules(db)));
  }
  if(action==='scan'){return res.json(await scanConfiguredFeed(env,db,await getRules(db)))}
@@ -72,7 +86,7 @@ export default async function handler(req,res){
  }
  if(action==='draft'||action==='dismiss'){
   const id=String(x.id||'');if(!uuid.test(id))throw fail(400,'Invalid candidate.');
-  if(action==='draft'){const observation=check(await db.from('inventory_agent_monitor').select('snapshot').eq('candidate_id',id).maybeSingle());if(observation?.snapshot?.blocking)throw fail(409,'This candidate failed its latest supplier check. Rescan and verify availability.');const product_id=check(await db.rpc('create_725_agent_draft',{candidate_id:id}));return res.json({product_id})}
+  if(action==='draft'){const candidate=check(await db.from('inventory_agent_candidates').select('source_key').eq('id',id).maybeSingle());if(!candidate)throw fail(404,'Candidate not found.');const block=supplierGate(await getSupplier(db,candidate.source_key));if(block)throw fail(409,block);const observation=check(await db.from('inventory_agent_monitor').select('snapshot').eq('candidate_id',id).maybeSingle());if(observation?.snapshot?.blocking)throw fail(409,'This candidate failed its latest supplier check. Rescan and verify availability.');const product_id=check(await db.rpc('create_725_agent_draft',{candidate_id:id}));return res.json({product_id})}
   const row=check(await db.from('inventory_agent_candidates').update({state:'dismissed',updated_at:new Date().toISOString()}).eq('id',id).eq('state','pending').select('id').maybeSingle());if(!row)throw fail(409,'Candidate is no longer pending.');return res.json({ok:true});
  }
  throw fail(404,'Not found.');
