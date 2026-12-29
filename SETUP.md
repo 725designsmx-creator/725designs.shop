@@ -1,24 +1,31 @@
-# 725 Designs — new parts price comparison
+# 725 Designs — manual eBay sourcing and delivery estimates
 
-Install over the previous eBay new-parts update. The replacement files are:
-- api/inventory-agent.js
-- lib/ebay-browse.mjs
-- public/ebay-inventory.js
-- public/index.html (complete replacement from the last supplied index; eBay script is already included)
+## Install
+1. In Supabase SQL Editor, run the complete `manual-sourcing-shipping.sql` migration. The existing purchase requests table gains a private structured shipping address. Run it before deploying the new frontend/API.
+2. Replace these complete files in the GitHub repository (keep the folder paths):
+   - public/index.html
+   - public/ebay-inventory.js
+   - api/router.js
+   - api/inventory-agent.js
+   - lib/ebay-browse.mjs
+   - lib/delivery.mjs
+3. Commit, allow Vercel to deploy, and verify production. Keep the existing eBay client ID and secret in Vercel. No other project files should be removed.
 
-Commit all four files and wait for Production to deploy. No additional SQL, secrets or packages. Do not upload the validation folder. The previous supplier-management, notification, and inventory-monitor code and credentials remain installed.
+## New sourcing workflow
+- Owner Dashboard > Inventory Agent > eBay new parts sourcing.
+- Search anything: e.g. Vertex Suzuki LTR450 piston kit 23553B. Optional exact manufacturer/supplier number: 23553B. A number reported in the title can pass manual review even if eBay's structured MPN conflicts. Verify the actual part, brand, fitment, size and package contents. Search is restricted to new, fixed-price offers.
+- Compare low and high prices within checked comparable offers. The lowest delivered source cost and highest competitor item price are preliminary suggestions, not guarantees. A limited number of results are checked; prices can change.
+- Click Add to my inventory. Opens an unsaved draft in the owner inventory editor. Private source URL, source cost, part number, shipping estimate and optional comparison target are prefilled. Enter your own title, description, photo, category/fitment, quantity and price. Save as draft and publish manually only when ready. No eBay content/photo is copied to the customer-facing listing.
+- Enter the delivery start/end dates quoted to ZIP 01515 in the product editor. Supplier direct is the draft default; change it when shipping via your shop.
+- Customer enters their address and clicks Check delivery estimate. The order request saves the shipping address and private supplier URL snapshot; no automatic purchase/payment occurs.
+- The 01515 date window is only a reference for that ZIP, not a nationwide transit-time estimate. For live supplier-direct delivery quotes to customer ZIPs, verify that your eBay API usage/supplier arrangement permits it, set the eBay supplier profile to approved resale with catalog/data permission confirmed, then set Vercel Production environment variable EBAY_CUSTOMER_ETA_ENABLED=true and redeploy. Do not mark permissions confirmed if they are not. Owner can test an estimate without publicly enabling live quotes. eBay receives only the destination ZIP for this quote. A quote must be explicitly associated with that ZIP; otherwise the customer sees delivery to be confirmed. No guaranteed date or invented estimate. Non-US destinations are manual confirmation.
+- The endpoint's basic rate limit is per running instance; use a shared rate limiter before high-volume public usage.
 
-## First scan
-Owner Dashboard → Inventory Agent → eBay — new parts sourcing → Honda → CRF450R → cylinder head → Compare new-part prices. Optionally enter an exact OEM or manufacturer part number; each qualifying listing with a reported number has a Compare this part number button.
+## Verification
+- Search 23553B and check that a new listing containing it in the title is reviewable even if its structured number disagrees. Check warning and original listing.
+- Click Add to my inventory, verify the unsaved draft fields and enter your own listing details. Save and reopen the draft.
+- Publish a test listing manually, add it to cart, enter ZIP 01515 and a complete address, check delivery; try a different ZIP. Expect a live verified supplier quote only where configured and available, otherwise a confirmation notice.
+- Make a test purchase request. Confirm the owner Requests view shows the shipping address and original supplier URL. Confirm the public products API does not include source data.
+- Retest existing inventory, account, OEM, supplier, model-viewer and request flows.
 
-## Comparison behavior
-- Three read-only Browse searches, ascending price, descending price and best match. Fetch up to 50 summaries per order; inspect up to eight unique details per order (24 total). This is a bounded sample, not a guarantee of the cheapest/most expensive listing on all of eBay.
-- Factory-new as reported by condition ID 1000; fixed-price only; US item location; no used, refurbished, auction, variations or unknown brands/quantities. Existing configured min/max supplier cost limits still apply.
-- Broad lowest delivered cost and highest item price among qualifying results are shown as context only. They may be different parts.
-- Comparisons require matching manufacturer, reported part number, model evidence when provided, and title-derived bundle category (bare, loaded, kit, unspecified). Verify that a listing's reported number is a genuine OEM number when OEM is claimed, the model year fits, the assembly contents match, the shipping quote applies to your address, and the supplier can fulfill. If an exact matching pair is not found, narrow by part number. No across-part price targeting. Missing shipping excludes a comparable offer. Estimated stock and shipping are not guarantees.
-- Cheapest supplier is ranked by delivered cost (item + known inbound shipping). Highest distinct competitor is ranked by item price only — store shipping is estimated separately. Suggested selling price equals that competitor's item price. The raw price spread is selling price minus cheapest delivered cost. Estimated contribution also subtracts configured fee percentage and extra cost; actual tax, outbound shipping, returns, other costs and actual fees can change it. Profit floors are displayed, not a promise of profit.
-- Each comparison has an explicit manual review checkbox and a session-only selection button. No sale, purchase, publication, product photo upload or database write occurs. The existing eBay staging guard remains in place.
-- Only internal live listing identifiers/links, listing titles, price, reported part number and other minimal factual fields are displayed. No seller images, seller descriptions or seller account identifiers are copied; use your own photo for each part number and write your own independent product content in the existing product editor when approved. No seller content is persisted.
-- Before enabling the durable review queue, confirm eBay approval for the proposed resale/pass-through data use and implement deletion processing for the retained fields. Technical OAuth and Browse success alone are not approval.
-
-Validation: run node validation/tests/comparison-tests.mjs and the other validation tests. All are deterministic/mock tests, not a new production deployment. The full index is based on the last saved replacement; independently made GitHub edits are not included.
+Local automated tests passed for the Vertex title mismatch, free search, exact MPN boundaries, original URL validation, verified ZIP delivery, expiry/address checks, mock API ownership, supplier tooling, comparison logic and prior agent/monitor tests. Inline frontend JavaScript syntax checked. Live deployment, real eBay destination-specific response, and full browser checkout still require verification in your project.

@@ -1,5 +1,7 @@
 import {createClient} from '@supabase/supabase-js';
 import {randomUUID} from 'node:crypto';
+import {previewEbay,listingIdFromUrl} from '../lib/ebay-browse.mjs';
+import {referenceEta,shippingAddress,rateAllowed} from '../lib/delivery.mjs';
 const cats=['Engine','Transmission & Drivetrain','Suspension','Brakes','Electrical','Exhaust & Intake','Chassis & Body','Wheels & Tires','Custom Parts','Other'];
 const clean=(v,max=500)=>String(v??'').trim().slice(0,max);
 const statuses=['new','contacted','completed','cancelled'];
@@ -146,6 +148,25 @@ export default async function handler(req,res){
  const byId=new Map(sources.map(x=>[x.product_id,x]));
  return res.json(rows.map(p=>({...p,source:byId.get(p.id)||null})));
  }
+ if(route==='shipping/eta'&&method==='POST'){
+ const x=body(req),rawZip=String(x.zip||'').trim(),zip=rawZip.slice(0,5),ids=Array.isArray(x.ids)?[...new Set(x.ids)]:[];
+ if(!/^\d{5}(?:-\d{4})?$/.test(rawZip)||!ids.length||ids.length>8||ids.some(id=>typeof id!=='string'||!uuidRx.test(id)))throw fail(400,'Enter a valid US ZIP and up to eight products.');
+ if(!rateAllowed(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'unknown'))throw fail(429,'Please wait before checking delivery again.');
+ const rows=checked(await db.from('products').select('id,title,status,fulfillment_type,shipping_eta,shipping_type,order_limit,condition').in('id',ids).eq('status','active'));
+ const sources=await fetchSources(db,rows.filter(specialOrder).map(p=>p.id)),lookup=new Map(sources.map(v=>[v.product_id,v]));
+ const profile=checked(await db.from('supplier_profiles').select('approval_status,catalog_rights,commercial_mode,connector').eq('source_key','ebay').maybeSingle());
+ const authorized=profile?.approval_status==='approved'&&profile.catalog_rights===true&&profile.commercial_mode==='resale'&&profile.connector==='ebay_api';
+ // Owner tests are private; public live delivery requires the confirmed supplier relationship AND explicit activation.
+ const live=owner||authorized&&process.env.EBAY_CUSTOMER_ETA_ENABLED==='true';
+ const results=await Promise.all(rows.map(async p=>{
+  const base=referenceEta(p.shipping_eta,zip),source=lookup.get(p.id);
+  if(live&&p.condition==='New'&&specialOrder(p)&&p.order_limit>0&&p.shipping_type==='Supplier direct'&&listingIdFromUrl(source?.supplier_url)){
+   try{const quote=await previewEbay.quote(source.supplier_url,zip);if(quote?.confirmed_zip)return {id:p.id,kind:'live',from:quote.from,to:quote.to};}catch{}
+  }
+  return {id:p.id,...(base||{kind:'confirm'})};
+ }));
+ return res.json({results,preview:owner&&!authorized});
+ }
  if(route==='admin/photo'&&method==='POST'){
  needOwner();const x=body(req);const mime=clean(x.mime),ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[mime];
  if(!ext||typeof x.base64!=='string'||x.base64.length>5100000)throw fail(400,'Choose a JPG, PNG or WebP under 3.7 MB.');
@@ -191,14 +212,19 @@ export default async function handler(req,res){
  const counts=new Map();for(const i of x.items){const key=clean(i.id),q=Number(i.quantity);if(!Number.isInteger(q)||q<1||q>100)throw fail(400,'Invalid quantity.');counts.set(key,(counts.get(key)||0)+q)}
  for(const [id,quantity] of counts){const p=checked(await db.from('products').select('*').eq('id',id).maybeSingle());if(!p||p.status!=='active'||!Number.isInteger(quantity)||quantity>productLimit(p))throw fail(409,'One or more parts are unavailable or exceed the request quantity limit.');if(specialOrder(p)&&x.availabilityAcknowledged!==true&&x.specialOrderAcknowledged!==true)throw fail(400,'Please acknowledge that availability and delivery estimates will be confirmed before payment.');if(p.condition==='Used'&&!x.asIs)throw fail(400,'Please acknowledge the used-part as-is terms.');items.push({id:p.id,title:p.title,condition:p.condition,cents:p.cents,quantity,fulfillment_type:p.fulfillment_type||'in_stock',lead_time:specialOrder(p)?p.lead_time:'',part_number:p.part_number||'',shipping_type:p.shipping_type||'',shipping_eta:p.shipping_eta||''});total+=p.cents*quantity;}
  }else if(!details)throw fail(400,'Enter your service and vehicle details.');
- let shipping_state='',shipping_zip='',estimated_tax_cents=null;
+ let shipping_state='',shipping_zip='',estimated_tax_cents=null,shipping_address=null;
  if(kind==='purchase'){
  shipping_state=clean(x.shipping_state,10).toUpperCase();shipping_zip=clean(x.shipping_zip,20);
  if(shipping_state&&!US_DESTINATIONS.has(shipping_state))throw fail(400,'Choose a valid shipping destination.');
  if(shipping_zip&&shipping_state&&shipping_state!=='OTHER'&&!/^\d{5}(?:-\d{4})?$/.test(shipping_zip))throw fail(400,'Enter a valid US shipping ZIP code.');
  estimated_tax_cents=estimatedTax(total,shipping_state);
+ if(x.delivery_method)try{shipping_address=shippingAddress(x,shipping_state,shipping_zip)}catch(e){throw fail(400,e.message)}
+ // Snapshot only the owner-entered link, never a seller account or raw API payload.
+ const savedSources=await fetchSources(db,items.filter(i=>i.fulfillment_type==='special_order').map(i=>i.id));
+ const sourceMap=new Map(savedSources.map(s=>[s.product_id,s]));
+ for(const i of items){const src=sourceMap.get(i.id);if(src?.supplier_url)i.source_at_request=src.supplier_url;}
  }
- const id=randomUUID();checked(await db.from('requests').insert({id,kind,name,email,phone,details,items,total,shipping_state,shipping_zip,estimated_tax_cents}));return res.status(201).json({id});
+ const id=randomUUID();checked(await db.from('requests').insert({id,kind,name,email,phone,details,items,total,shipping_state,shipping_zip,estimated_tax_cents,shipping_address}));return res.status(201).json({id});
  }
   if(route==='oem/assemblies'&&method==='GET'){
   const v={...vehicleFields({type:req.query.type,make:req.query.make,model:req.query.model}),year:vehicleYear(Number(req.query.year))};
