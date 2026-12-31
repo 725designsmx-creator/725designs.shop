@@ -9,6 +9,15 @@ const statuses=['new','contacted','completed','cancelled'];
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(v=>v.trim().split(/=(.*)/s).slice(0,2)).filter(v=>v.length===2));
 const cookie=(token,maxAge)=>'725_session='+encodeURIComponent(token)+'; Max-Age='+maxAge+'; Path=/; HttpOnly; Secure; SameSite=Strict';
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+// Auth diagnostics contain no email addresses, passwords, OTPs, tokens, or raw error text.
+const safeAuthCode=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v)?v:null;
+function authDiag(reference,stage,error,flags={}){
+ const status=Number(error?.status);
+ console.info('[725-auth]',JSON.stringify({reference,stage,status:Number.isFinite(status)?status:null,code:safeAuthCode(error?.code),name:safeAuthCode(error?.name),...flags}));
+}
+const authTemporary=error=>!error?false: Number(error.status)>=500||Number(error.status)===0||error.name==='AuthRetryableFetchError'||error.name==='AuthUnknownError';
+const withReference=(message,reference)=>message+' (Ref: '+reference+')';
+
 const checked=result=>{if(result.error)throw Error(result.error.message);return result.data};
 function productDetailText(value,max,label){
  if(typeof value!=='string'||value.length>max)throw fail(400,label+' must be text of up to '+max+' characters.');
@@ -117,23 +126,42 @@ export default async function handler(req,res){
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Enter a valid email address.');
  // Supabase sends the recovery OTP using the configured Reset Password email template.
  const {error}=await auth.auth.resetPasswordForEmail(email);
- if(error)console.warn('Password recovery email request:',error.code||error.status||'provider_error');
+ authDiag(randomUUID().slice(0,8),'recovery_request_finished',error,{accepted:!error});
  // Always return the same response, irrespective of whether the account exists.
  return res.json({ok:true});
  }
  if(route==='account/reset-password'&&method==='POST'){
+ const reference=randomUUID().slice(0,8);
  const x=body(req),email=clean(x.email,254).toLowerCase(),token=String(x.code||'').trim(),password=String(x.password||'');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{6}$/.test(token))throw fail(400,'Enter your email and six-digit recovery code.');
  if(password.length<8||password.length>128)throw fail(400,'Choose a password of 8–128 characters.');
- // Supabase verifies the recovery code against the named address; it owns expiry and rate limiting.
- // Use only the session returned by that verification, never the service-role client or a caller-provided user ID.
+ // The recovery OTP must be verified by Supabase before any password update.
+ // Request-local client: no service role credential and no recovery token is sent to the browser.
  const recover=createClient(url,publicKey,opts);
+ authDiag(reference,'recovery_verify_started',null);
  const {data:recovery,error:verifyError}=await recover.auth.verifyOtp({email,token,type:'recovery'});
- if(verifyError||!recovery?.session||!recovery.user?.email_confirmed_at)throw fail(401,'That code is invalid or expired. Request a new code and try again.');
- const {data:verified,error:sessionError}=await recover.auth.getUser(recovery.session.access_token);
- if(sessionError||!verified?.user||verified.user.id!==recovery.user.id||verified.user.email?.toLowerCase()!==email||!verified.user.email_confirmed_at)throw fail(401,'That code is invalid or expired. Request a new code and try again.');
+ authDiag(reference,'recovery_verify_finished',verifyError,{hasSession:!!recovery?.session,hasUser:!!recovery?.user,confirmed:!!recovery?.user?.email_confirmed_at});
+ if(verifyError){
+  if(authTemporary(verifyError))throw fail(503,withReference('The password recovery service could not be reached. Please try again shortly.',reference));
+  if(Number(verifyError.status)===429)throw fail(429,withReference('Too many verification attempts. Wait before requesting a fresh code.',reference));
+  throw fail(401,withReference('The recovery code was rejected. Request one new code and use the most recent email.',reference));
+ }
+ // verifyOtp already verifies the email and returns the authenticated recovery session.
+ // Check both returned user objects. Avoid a second getUser HTTP request that could
+ // fail after the one-time code has been consumed.
+ const verified=recovery?.user,sessionUser=recovery?.session?.user;
+ if(!recovery?.session?.access_token||!verified?.id||!sessionUser?.id||verified.id!==sessionUser.id||verified.email?.toLowerCase()!==email||sessionUser.email?.toLowerCase()!==email||!verified.email_confirmed_at){
+  authDiag(reference,'recovery_session_rejected',null,{sameUser:!!verified?.id&&verified.id===sessionUser?.id,emailMatches:verified?.email?.toLowerCase()===email,confirmed:!!verified?.email_confirmed_at});
+  throw fail(401,withReference('The code did not establish a verified recovery session. Contact the store owner if this continues.',reference));
+ }
  const {error:updateError}=await recover.auth.updateUser({password});
- if(updateError){try{await recover.auth.signOut({scope:'local'})}catch{}throw fail(400,'Password could not be updated. Choose a different password and request a new code.');}
+ authDiag(reference,'recovery_update_finished',updateError,{updated:!updateError});
+ if(updateError){
+  try{await recover.auth.signOut({scope:'local'})}catch{}
+  if(updateError.code==='same_password')throw fail(400,withReference('Choose a new password different from the old one. Request a fresh code before retrying.',reference));
+  if(updateError.code==='weak_password')throw fail(400,withReference('Choose a stronger password. Request a fresh code before retrying.',reference));
+  throw fail(authTemporary(updateError)?503:400,withReference('The code was verified, but Supabase could not update the password. Request a fresh code before retrying.',reference));
+ }
  try{await recover.auth.signOut({scope:'global'})}catch{}
  res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict']);
  return res.json({ok:true});
@@ -147,10 +175,17 @@ export default async function handler(req,res){
  return res.json({ok:true});
  }
  if((route==='account/login'||route==='owner/login')&&method==='POST'){
- const x=body(req),email=clean(x.email,254),password=String(x.password||'');
+ const reference=randomUUID().slice(0,8);
+ const x=body(req),email=clean(x.email,254).toLowerCase(),password=String(x.password||'');
  if(!email||!password||password.length>128)throw fail(400,'Enter your email and password.');
+ authDiag(reference,'login_started',null);
  const {data,error}=await auth.auth.signInWithPassword({email,password});
- if(error||!data.session||!data.user?.email_confirmed_at)throw fail(401,'Invalid email or password, or email not confirmed.');
+ authDiag(reference,'login_finished',error,{hasSession:!!data?.session,confirmed:!!data?.user?.email_confirmed_at,owner:isOwner(data?.user)});
+ if(error||!data?.session||!data?.user?.email_confirmed_at){
+  if(authTemporary(error))throw fail(503,withReference('The sign-in service could not be reached. Try again shortly.',reference));
+  if(Number(error?.status)===429)throw fail(429,withReference('Too many sign-in attempts. Please wait before trying again.',reference));
+  throw fail(401,withReference('Invalid email or password, or email not confirmed.',reference));
+ }
  if(route==='owner/login'&&!isOwner(data.user))throw fail(403,'Owner access is not available for this account.');
  res.setHeader('Set-Cookie',cookie(data.session.access_token,data.session.expires_in));return res.json(account(data.user));
  }
