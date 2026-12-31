@@ -1,6 +1,6 @@
 import {handleBuildGarage} from '../lib/build-garage.mjs';
 import {createClient} from '@supabase/supabase-js';
-import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto';
+import {randomUUID,randomBytes,createHmac,timingSafeEqual,createCipheriv,createDecipheriv} from 'node:crypto';
 export const config={api:{bodyParser:false}};
 import {referenceEta,shippingAddress,rateAllowed} from '../lib/delivery.mjs';
 const cats=['Engine','Transmission & Drivetrain','Suspension','Brakes','Electrical','Exhaust & Intake','Chassis & Body','Wheels & Tires','Custom Parts','Other'];
@@ -9,6 +9,26 @@ const statuses=['new','contacted','completed','cancelled'];
 const cookies=req=>Object.fromEntries((req.headers.cookie||'').split(';').map(v=>v.trim().split(/=(.*)/s).slice(0,2)).filter(v=>v.length===2));
 const cookie=(token,maxAge)=>'725_session='+encodeURIComponent(token)+'; Max-Age='+maxAge+'; Path=/; HttpOnly; Secure; SameSite=Strict';
 const fail=(status,message)=>Object.assign(new Error(message),{status});
+// An encrypted, short-lived signup-only cookie. Never accepted as a shop login session.
+const signupCookie=(payload,age)=>'725_signup_flow='+payload+'; Max-Age='+age+'; Path=/api/router; HttpOnly; Secure; SameSite=Strict';
+const signupKey=secret=>createHmac('sha256',secret).update('725-signup-flow-v1').digest();
+function sealSignup(data,secret){
+ const iv=randomBytes(12),cipher=createCipheriv('aes-256-gcm',signupKey(secret),iv);
+ const encrypted=Buffer.concat([cipher.update(JSON.stringify(data),'utf8'),cipher.final()]);
+ return Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('base64url');
+}
+function readSignup(req,secret){
+ try{
+  const raw=cookies(req)['725_signup_flow'];if(!raw||raw.length>4000)return null;
+  const buf=Buffer.from(raw,'base64url');if(buf.length<29)return null;
+  const decipher=createDecipheriv('aes-256-gcm',signupKey(secret),buf.subarray(0,12));
+  decipher.setAuthTag(buf.subarray(12,28));const data=JSON.parse(Buffer.concat([decipher.update(buf.subarray(28)),decipher.final()]).toString('utf8'));
+  if(!Number.isFinite(data.exp)||data.exp<=Date.now()||!['code','password'].includes(data.stage))return null;
+  return data;
+ }catch{return null}
+}
+function setSignup(res,data,secret){res.setHeader('Set-Cookie',signupCookie(sealSignup(data,secret),Math.max(1,Math.ceil((data.exp-Date.now())/1000))));}
+
 // Auth diagnostics contain no email addresses, passwords, OTPs, tokens, or raw error text.
 const safeAuthCode=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,80}$/.test(v)?v:null;
 function authDiag(reference,stage,error,flags={}){
@@ -170,34 +190,50 @@ export default async function handler(req,res){
   throw fail(authTemporary(updateError)?503:400,withReference('The code was verified, but Supabase could not update the password. Request a fresh code before retrying.',reference));
  }
  try{await recover.auth.signOut({scope:'global'})}catch{}
- res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict']);
+ res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict',signupCookie('',0)]);
  return res.json({ok:true});
  }
  if(route==='account/signup'&&method==='POST'){
- const x=body(req),email=clean(x.email,254).toLowerCase(),password=String(x.password||'');
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>128)throw fail(400,'Enter a valid email and a password of 8–128 characters.');
- if(email===ownerEmail.toLowerCase())return res.json({ok:true});
- const {data,error}=await auth.auth.signUp({email,password});
- if(data?.session){try{await auth.auth.signOut({scope:'local'})}catch{}throw fail(503,'Account verification is not configured. Please contact 725 Designs.');}
- if(error){if(error.status===429)throw fail(429,'Too many requests. Please wait and try again.');if(error.code==='signup_disabled')throw fail(400,'Account creation is temporarily unavailable.');if(!['user_already_exists','email_exists'].includes(error.code))throw fail(400,'Unable to create an account. Check your email and password and try again.');}
+ const email=clean(body(req).email,254).toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Enter a valid email address.');
+ // Supabase password signup uses a unique server-generated placeholder. The customer
+ // chooses their own password only after verifying the email. Never return the placeholder.
+ let pendingId=null;
+ if(email!==ownerEmail.toLowerCase()){
+  const {data,error}=await auth.auth.signUp({email,password:randomBytes(32).toString('base64url')+'aA1!'});
+  if(data?.session){try{await auth.auth.signOut({scope:'local'})}catch{}throw fail(503,'Account verification is not configured. Please contact 725 Designs.');}
+  if(error){
+   if(Number(error.status)===429)throw fail(429,'Too many requests. Please wait and try again.');
+   if(authTemporary(error))throw fail(503,'Account service unavailable. Try again shortly.');
+   if(error.code==='signup_disabled')throw fail(400,'Account creation is temporarily unavailable.');
+   if(!['user_already_exists','email_exists'].includes(error.code))throw fail(400,'Unable to send a confirmation code. Try again shortly.');
+  }
+  const u=data?.user;
+  // Confirmed accounts may return an obfuscated user; never grant them signup password setup.
+  if(!error&&u?.id&&u.id!==ownerId&&!u.email_confirmed_at&&u.email?.toLowerCase()===email&&Array.isArray(u.identities)&&u.identities.length>0)pendingId=u.id;
+ }
+ setSignup(res,{stage:'code',email,id:pendingId,exp:Date.now()+15*60*1000},secret);
  return res.json({ok:true});
  }
  if(route==='account/signup/resend'&&method==='POST'){
- const email=clean(body(req).email,254).toLowerCase();
+ const email=clean(body(req).email,254).toLowerCase(),flow=readSignup(req,secret);
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Enter a valid email address.');
- if(email===ownerEmail.toLowerCase())return res.json({ok:true});
- const {error}=await auth.auth.resend({type:'signup',email});
- // Avoid revealing which email addresses have accounts.
- authDiag(randomUUID().slice(0,8),'signup_resend_finished',error,{accepted:!error});
- if(authTemporary(error))throw fail(503,'Email service temporarily unavailable. Try again shortly.');
- if(Number(error?.status)===429)throw fail(429,'Please wait before requesting another code.');
+ if(!flow||flow.stage!=='code'||flow.email!==email)throw fail(401,'Start signup again to request a fresh code.');
+ if(flow.id&&email!==ownerEmail.toLowerCase()&&flow.id!==ownerId){
+  const {error}=await auth.auth.resend({type:'signup',email});
+  authDiag(randomUUID().slice(0,8),'signup_resend_finished',error,{accepted:!error});
+  if(authTemporary(error))throw fail(503,'Email service temporarily unavailable. Try again shortly.');
+  if(Number(error?.status)===429)throw fail(429,'Please wait before requesting another code.');
+ }
+ setSignup(res,{...flow,exp:Date.now()+15*60*1000},secret);
  return res.json({ok:true});
  }
  if(route==='account/signup/verify'&&method==='POST'){
  const x=body(req),email=clean(x.email,254).toLowerCase(),token=String(x.code||'').trim(),reference=randomUUID().slice(0,8);
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{6}$/.test(token))throw fail(400,'Enter your email and six-digit confirmation code.');
- // The registered owner continues to use the existing password-based login.
- if(email===ownerEmail.toLowerCase())throw fail(401,'Invalid or expired confirmation code.');
+ const flow=readSignup(req,secret);
+ if(!flow||flow.stage!=='code'||flow.email!==email)throw fail(401,'Start signup again and use the newest confirmation code.');
+ if(!flow.id||flow.id===ownerId||email===ownerEmail.toLowerCase())throw fail(401,'Invalid or expired confirmation code.');
  const verify=createClient(url,publicKey,opts);
  const {data,error}=await verify.auth.verifyOtp({email,token,type:'email'});
  authDiag(reference,'signup_verify_finished',error,{hasSession:!!data?.session,confirmed:!!data?.user?.email_confirmed_at});
@@ -207,10 +243,46 @@ export default async function handler(req,res){
   throw fail(401,'Invalid or expired confirmation code. Use the newest code or request another.');
  }
  const u=data?.user,su=data?.session?.user;
- const valid=!!data?.session?.access_token&&!!u?.id&&u.id===su?.id&&u.email?.toLowerCase()===email&&su.email?.toLowerCase()===email&&!!u.email_confirmed_at;
- // Confirmation only: do not return a token or set a login cookie. Customer signs in with their password.
- if(data?.session){try{await verify.auth.signOut({scope:'local'})}catch{}}
- if(!valid)throw fail(401,'Could not confirm the account. Request a new code.');
+ const valid=!!data?.session?.access_token&&!!data?.session?.refresh_token&&u?.id===flow.id&&u.id===su?.id&&u.email?.toLowerCase()===email&&su.email?.toLowerCase()===email&&!!u.email_confirmed_at;
+ if(!valid){if(data?.session){try{await verify.auth.signOut({scope:'local'})}catch{}}throw fail(401,'Could not confirm the account. Request a new code.');}
+ // Keep only the verification session refresh credential, encrypted in an HttpOnly
+ // setup cookie. It cannot authenticate any ordinary store or Build Garage route.
+ setSignup(res,{stage:'password',id:u.id,email,refresh:data.session.refresh_token,exp:Date.now()+10*60*1000},secret);
+ return res.json({ok:true});
+ }
+ if(route==='account/signup/status'&&method==='GET'){
+ const flow=readSignup(req,secret);
+ return res.json(flow?{stage:flow.stage,email:flow.email}:{stage:null});
+ }
+ if(route==='account/signup/password'&&method==='POST'){
+ const flow=readSignup(req,secret),password=String(body(req).password||'');
+ if(password.length<8||password.length>128)throw fail(400,'Choose a password of 8–128 characters.');
+ if(!flow||flow.stage!=='password'||!flow.refresh||!flow.id||flow.id===ownerId||flow.email===ownerEmail.toLowerCase())throw fail(401,'Your password setup expired. Use Forgot password to finish setting your password.');
+ const setup=createClient(url,publicKey,opts);
+ // Refresh rotates the verified signup session's credential and authenticates the user.
+ const {data,error}=await setup.auth.refreshSession({refresh_token:flow.refresh});
+ if(error){
+  if(authTemporary(error))throw fail(503,'Password setup temporarily unavailable. Try again shortly.');
+  if(Number(error.status)===429)throw fail(429,'Please wait before trying again.');
+  res.setHeader('Set-Cookie',signupCookie('',0));throw fail(401,'Your password setup expired. Use Forgot password to finish setting your password.');
+ }
+ const u=data?.user,su=data?.session?.user;
+ if(!data?.session?.refresh_token||!data?.session?.access_token||u?.id!==flow.id||su?.id!==flow.id||u.email?.toLowerCase()!==flow.email||su.email?.toLowerCase()!==flow.email||!u.email_confirmed_at){
+  if(data?.session){try{await setup.auth.signOut({scope:'local'})}catch{}}
+  res.setHeader('Set-Cookie',signupCookie('',0));throw fail(401,'Your password setup could not be verified. Use Forgot password.');
+ }
+ // Preserve the rotated, still time-limited setup credential if a password is rejected.
+ setSignup(res,{...flow,refresh:data.session.refresh_token},secret);
+ const {error:updateError}=await setup.auth.updateUser({password});
+ if(updateError){
+  if(authTemporary(updateError))throw fail(503,'Could not save your password. Try again shortly.');
+  if(updateError.code==='weak_password')throw fail(400,'Choose a stronger password.');
+  if(updateError.code==='same_password')throw fail(400,'Choose a different password.');
+  throw fail(400,'Could not set your password. Try another password or use Forgot password.');
+ }
+ // Revoke the signup-only session and clear the setup cookie. Normal login still uses a password.
+ try{await setup.auth.signOut({scope:'local'})}catch{}
+ res.setHeader('Set-Cookie',signupCookie('',0));
  return res.json({ok:true});
  }
  if((route==='account/login'||route==='owner/login')&&method==='POST'){
@@ -226,9 +298,9 @@ export default async function handler(req,res){
   throw fail(401,withReference('Invalid email or password, or email not confirmed.',reference));
  }
  if(route==='owner/login'&&!isOwner(data.user))throw fail(403,'Owner access is not available for this account.');
- res.setHeader('Set-Cookie',cookie(data.session.access_token,data.session.expires_in));return res.json(account(data.user));
+ res.setHeader('Set-Cookie',[cookie(data.session.access_token,data.session.expires_in),signupCookie('',0)]);return res.json(account(data.user));
  }
- if((route==='account/logout'||route==='owner/logout')&&method==='POST'){res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict']);return res.json({ok:true})}
+ if((route==='account/logout'||route==='owner/logout')&&method==='POST'){res.setHeader('Set-Cookie',[cookie('',0),'725_owner=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict',signupCookie('',0)]);return res.json({ok:true})}
  if(route==='products'&&method==='GET'){
  const admin=owner&&req.query.admin==='1';
  let q=db.from('products').select(publicProductFields).order('created_at',{ascending:false});
