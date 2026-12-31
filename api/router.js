@@ -96,9 +96,16 @@ export default async function handler(req,res){
  const token=cookies(req)['725_session'];let user=null;
  if(token){try{const {data:{user:verified},error}=await auth.auth.getUser(decodeURIComponent(token));if(!error&&verified?.email_confirmed_at)user=verified}catch{}}
  const owner=isOwner(user);
- const account=u=>({signedIn:!!u,owner:isOwner(u),email:u?.email||null});
+ const account=u=>({signedIn:!!u,owner:isOwner(u),email:u?.email||null,accountId:u?.id||null});
  const needOwner=()=>{if(!owner)throw fail(403,'Owner login required.')};
  if(route==='admin/build-garage'){needOwner();return await handleBuildGarage({req,res,db,user,method,body:body(req)});}
+ // Customer builds are scoped to the verified session, never an ID supplied in a request body.
+ if(route==='account/build-garage'){
+  if(!user)throw fail(401,'Sign in to access your build garage.');
+  // Reject stale tabs after an account switch. File URLs use the verified session plus scoped file ID.
+  if(!(method==='GET'&&req.query.file)&&req.headers['x-garage-account']!==user.id)throw fail(403,'Your garage session changed. Reopen your build garage.');
+  return await handleBuildGarage({req,res,db,user,method,body:body(req)});
+ }
  if(route==='checkout/session'&&method==='POST'){
  const key=process.env.STRIPE_SECRET_KEY;if(!key?.startsWith('sk_test_'))throw fail(503,'Sandbox checkout is not configured.');
  const shipping=process.env.CHECKOUT_TEST_SHIPPING_CENTS;if(!/^\d+$/.test(shipping||'')||Number(shipping)>100000)throw fail(503,'Configure the sandbox shipping rate first.');
