@@ -177,8 +177,40 @@ export default async function handler(req,res){
  const x=body(req),email=clean(x.email,254).toLowerCase(),password=String(x.password||'');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<8||password.length>128)throw fail(400,'Enter a valid email and a password of 8–128 characters.');
  if(email===ownerEmail.toLowerCase())return res.json({ok:true});
- const {error}=await auth.auth.signUp({email,password});
+ const {data,error}=await auth.auth.signUp({email,password});
+ if(data?.session){try{await auth.auth.signOut({scope:'local'})}catch{}throw fail(503,'Account verification is not configured. Please contact 725 Designs.');}
  if(error){if(error.status===429)throw fail(429,'Too many requests. Please wait and try again.');if(error.code==='signup_disabled')throw fail(400,'Account creation is temporarily unavailable.');if(!['user_already_exists','email_exists'].includes(error.code))throw fail(400,'Unable to create an account. Check your email and password and try again.');}
+ return res.json({ok:true});
+ }
+ if(route==='account/signup/resend'&&method==='POST'){
+ const email=clean(body(req).email,254).toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw fail(400,'Enter a valid email address.');
+ if(email===ownerEmail.toLowerCase())return res.json({ok:true});
+ const {error}=await auth.auth.resend({type:'signup',email});
+ // Avoid revealing which email addresses have accounts.
+ authDiag(randomUUID().slice(0,8),'signup_resend_finished',error,{accepted:!error});
+ if(authTemporary(error))throw fail(503,'Email service temporarily unavailable. Try again shortly.');
+ if(Number(error?.status)===429)throw fail(429,'Please wait before requesting another code.');
+ return res.json({ok:true});
+ }
+ if(route==='account/signup/verify'&&method==='POST'){
+ const x=body(req),email=clean(x.email,254).toLowerCase(),token=String(x.code||'').trim(),reference=randomUUID().slice(0,8);
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{6}$/.test(token))throw fail(400,'Enter your email and six-digit confirmation code.');
+ // The registered owner continues to use the existing password-based login.
+ if(email===ownerEmail.toLowerCase())throw fail(401,'Invalid or expired confirmation code.');
+ const verify=createClient(url,publicKey,opts);
+ const {data,error}=await verify.auth.verifyOtp({email,token,type:'email'});
+ authDiag(reference,'signup_verify_finished',error,{hasSession:!!data?.session,confirmed:!!data?.user?.email_confirmed_at});
+ if(error){
+  if(authTemporary(error))throw fail(503,'Verification service unavailable. Try again shortly.');
+  if(Number(error.status)===429)throw fail(429,'Too many attempts. Wait before trying again.');
+  throw fail(401,'Invalid or expired confirmation code. Use the newest code or request another.');
+ }
+ const u=data?.user,su=data?.session?.user;
+ const valid=!!data?.session?.access_token&&!!u?.id&&u.id===su?.id&&u.email?.toLowerCase()===email&&su.email?.toLowerCase()===email&&!!u.email_confirmed_at;
+ // Confirmation only: do not return a token or set a login cookie. Customer signs in with their password.
+ if(data?.session){try{await verify.auth.signOut({scope:'local'})}catch{}}
+ if(!valid)throw fail(401,'Could not confirm the account. Request a new code.');
  return res.json({ok:true});
  }
  if((route==='account/login'||route==='owner/login')&&method==='POST'){
