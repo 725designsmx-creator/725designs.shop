@@ -1,3 +1,4 @@
+import {handleBuildGarage} from '../lib/build-garage.mjs';
 import {createClient} from '@supabase/supabase-js';
 import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto';
 export const config={api:{bodyParser:false}};
@@ -88,6 +89,7 @@ export default async function handler(req,res){
  const owner=isOwner(user);
  const account=u=>({signedIn:!!u,owner:isOwner(u),email:u?.email||null});
  const needOwner=()=>{if(!owner)throw fail(403,'Owner login required.')};
+ if(route==='admin/build-garage'){needOwner();return await handleBuildGarage({req,res,db,user,method,body:body(req)});}
  if(route==='checkout/session'&&method==='POST'){
  const key=process.env.STRIPE_SECRET_KEY;if(!key?.startsWith('sk_test_'))throw fail(503,'Sandbox checkout is not configured.');
  const shipping=process.env.CHECKOUT_TEST_SHIPPING_CENTS;if(!/^\d+$/.test(shipping||'')||Number(shipping)>100000)throw fail(503,'Configure the sandbox shipping rate first.');
