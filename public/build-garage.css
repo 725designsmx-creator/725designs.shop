@@ -21,3 +21,10 @@ body{font-size:16px}button,input,select,textarea{font:inherit}button,a,input,tex
 .partThumb{width:45px;height:45px;padding:0;border-radius:6px;overflow:hidden;background:#222831;border:1px solid #3c4350}.partThumb img{width:100%;height:100%;object-fit:cover}
 .photoAdd{display:flex;align-items:center;gap:5px;padding:7px 8px;border-radius:6px;background:#292f39;color:#c6d0de;font-size:.77rem;border:1px solid #414958}.photoAdd:hover,.partThumb:hover{border-color:#e54239;color:white}
 @media(max-width:760px){.costPreview{grid-template-columns:1fr;padding:0 16px 16px}.systemTabs button{font-size:.81rem;padding:9px 10px}}
+
+/* Add new system labels without scrolling to the end of the category bar. */
+.systemBar{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.systemBar .systemTabs{flex:1;min-width:0}
+.systemAdd{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;white-space:nowrap;background:#422728;color:#fff;border:1px solid #d94a41;border-radius:7px;padding:10px 13px;font-weight:700;font-size:.86rem}
+.systemAdd:hover{background:#593032}.systemAdd:disabled{opacity:.5;cursor:wait}
+@media(max-width:760px){.systemBar{gap:6px}.systemAdd{padding:9px 9px;font-size:.81rem}}
